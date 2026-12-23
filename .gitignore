@@ -1,0 +1,7 @@
+db/.token.secret
+db/*.db-wal
+db/*.db-shm
+db/*.db.bak
+db/corrupt-*
+db/backups/.tmp-*
+node_modules/

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel | Sonarpur Mahavidyalaya</title>
+  <link rel="icon" type="image/webp" href="logo-transparent-768x768.webp">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="admin-body">
+
+  <!-- 1. Encrypted Login View -->
+  <section class="admin-login-shell" id="adminLoginView">
+    <div class="admin-login-card">
+      <div class="admin-login-brand">
+        <img src="logo-transparent-768x768.webp" alt="Sonarpur Mahavidyalaya Crest">
+        <div>
+          <h1>Admin Portal</h1>
+          <span>Sonarpur Mahavidyalaya • Control Panel</span>
+        </div>
+      </div>
+
+      <form id="adminLoginForm" class="form-grid" autocomplete="off">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input type="text" id="loginUsername" required autocomplete="off" placeholder="Enter username">
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required autocomplete="new-password" placeholder="••••••••">
+        </div>
+        <div id="loginErrorBox" hidden style="padding:0.65rem 0.9rem; border-radius:8px; background:var(--bg-blush); color:var(--crimson); font-size:0.86rem; font-weight:700;"></div>
+        <button type="submit" class="btn-navy" style="width:100%; justify-content:center;">Sign In →</button>
+      </form>
+
+      <div style="margin-top:1.25rem; text-align:center;">
+        <a href="index.html" style="font-size:0.86rem; font-weight:700; color:var(--navy);">← Back to Website Home</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Authenticated Admin Workspace -->
+  <div id="adminWorkspace" hidden>
+    <header class="admin-topbar">
+      <div class="container admin-topbar-inner">
+        <div style="display:flex; align-items:center; gap:0.85rem;">
+          <img src="logo-transparent-768x768.webp" alt="Crest" style="width:44px; height:44px; border-radius:6px; border:1.5px solid rgba(255,255,255,0.8);">
+          <div>
+            <strong style="font-family:var(--font-display); font-size:1.22rem; color:var(--gold); display:block; line-height:1.1;">Sonarpur Mahavidyalaya Admin</strong>
+            <span id="adminUserLabel" style="font-size:0.78rem; color:rgba(255,255,255,0.85);">Signed in</span>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:0.75rem;">
+          <a href="index.html" target="_blank" rel="noopener" class="btn-sm btn-sm--gold">View Live Site ↗</a>
+          <button type="button" id="adminLogoutBtn" class="btn-sm btn-sm--crimson">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-shell">
+      <aside class="admin-sidebar" aria-label="Admin Navigation">
+        <button type="button" class="admin-nav-btn active" data-admin-tab="notice">📢 Notice</button>
+        <button type="button" class="admin-nav-btn" data-admin-tab="college-event">📅 College Event</button>
+        <button type="button" class="admin-nav-btn" data-admin-tab="staff-event">🌟 Staff Event</button>
+        <button type="button" class="admin-nav-btn" data-admin-tab="home-buttons">🔘 Home Buttons</button>
+        <button type="button" class="admin-nav-btn admin-nav-btn--super" id="navRecordLog" data-admin-tab="record-log" hidden>📜 Record Log</button>
+      </aside>
+
+      <div>
+        <!-- MENU 1: NOTICE -->
+        <section id="panel-notice" class="admin-panel">
+          <div class="admin-card">
+            <h2 class="admin-card-title" id="noticeFormHeading">Add / Save Notice</h2>
+            <form id="noticeForm" class="admin-form-grid">
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="noticeTitleInput">Notice Title *</label>
+                  <input type="text" id="noticeTitleInput" required placeholder="Enter official notice title">
+                </div>
+                <div class="field">
+                  <label for="noticeDateInput">Posting Date *</label>
+                  <input type="date" id="noticeDateInput" required>
+                </div>
+              </div>
+
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="noticeSessionSelect">Academic Session *</label>
+                  <div class="admin-session-row">
+                    <select id="noticeSessionSelect"></select>
+                    <button type="button" class="btn-sm btn-sm--outline add-session-trigger" data-target="notice">+ Add Session</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Notice Type(s) — Select one or more *</label>
+                  <div class="admin-check-group" id="noticeCategoryChecks">
+                    <label class="admin-check-pill"><input type="checkbox" value="General"> General</label>
+                    <label class="admin-check-pill"><input type="checkbox" value="Examination"> Examination</label>
+                    <label class="admin-check-pill"><input type="checkbox" value="Admission"> Admission</label>
+                    <label class="admin-check-pill"><input type="checkbox" value="Tender"> Tender</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="noticeFilesInput">Upload Notice File(s) — Single or Multiple (PDF / Image / Doc)</label>
+                <input type="file" id="noticeFilesInput" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp">
+                <div class="admin-file-list" id="noticePendingFiles"></div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                <button type="submit" class="btn-navy" id="noticeSaveBtn">Save Notice →</button>
+                <button type="button" class="filter-pill" id="noticeCancelEditBtn" hidden>Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card">
+            <div class="explorer-toolbar" style="margin-bottom:1rem;">
+              <h2 class="admin-card-title" style="margin-bottom:0;">Saved Notices (Session-Wise)</h2>
+              <div style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center;">
+                <select id="noticeSessionFilter" style="padding:0.48rem 0.85rem; border-radius:999px; border:1.5px solid var(--border-light); font-weight:700;"></select>
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="search" id="adminNoticeSearch" placeholder="Search notices...">
+                </div>
+              </div>
+            </div>
+            <div id="adminNoticesList"></div>
+          </div>
+        </section>
+
+        <!-- MENU 2: COLLEGE EVENT -->
+        <section id="panel-college-event" class="admin-panel">
+          <div class="admin-card">
+            <h2 class="admin-card-title" id="ceFormHeading">Add / Save College Event</h2>
+            <form id="collegeEventForm" class="admin-form-grid">
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="ceTitleInput">Event Title *</label>
+                  <input type="text" id="ceTitleInput" required placeholder="Enter college event title">
+                </div>
+                <div class="field">
+                  <label for="ceDateInput">Event Date *</label>
+                  <input type="date" id="ceDateInput" required>
+                </div>
+              </div>
+
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="ceSessionSelect">Academic Session *</label>
+                  <div class="admin-session-row">
+                    <select id="ceSessionSelect"></select>
+                    <button type="button" class="btn-sm btn-sm--outline add-session-trigger" data-target="ce">+ Add Session</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ceCoverInput">Cover Image (Only 1 Image)</label>
+                  <input type="file" id="ceCoverInput" accept="image/*">
+                  <div id="ceCoverPreviewWrap"></div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ceFilesInput">Upload Event Files / Photos (Single or Multiple)</label>
+                <input type="file" id="ceFilesInput" multiple accept="image/*,.pdf,.doc,.docx">
+                <div class="admin-file-list" id="cePendingFiles"></div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                <button type="submit" class="btn-navy" id="ceSaveBtn">Save College Event →</button>
+                <button type="button" class="filter-pill" id="ceCancelEditBtn" hidden>Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card">
+            <div class="explorer-toolbar" style="margin-bottom:1rem;">
+              <h2 class="admin-card-title" style="margin-bottom:0;">College Events (Session-Wise)</h2>
+              <select id="ceSessionFilter" style="padding:0.48rem 0.85rem; border-radius:999px; border:1.5px solid var(--border-light); font-weight:700;"></select>
+            </div>
+            <div id="adminCollegeEventsList"></div>
+          </div>
+        </section>
+
+        <!-- MENU 3: STAFF EVENT -->
+        <section id="panel-staff-event" class="admin-panel">
+          <div class="admin-card">
+            <h2 class="admin-card-title" id="seFormHeading">Add / Save Staff Event</h2>
+            <form id="staffEventForm" class="admin-form-grid">
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="seTitleInput">Staff Event Title *</label>
+                  <input type="text" id="seTitleInput" required placeholder="Enter staff event / achievement title">
+                </div>
+                <div class="field">
+                  <label for="seDateInput">Event Date *</label>
+                  <input type="date" id="seDateInput" required>
+                </div>
+              </div>
+
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="seSessionSelect">Academic Session *</label>
+                  <div class="admin-session-row">
+                    <select id="seSessionSelect"></select>
+                    <button type="button" class="btn-sm btn-sm--outline add-session-trigger" data-target="se">+ Add Session</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="seCoverInput">Cover Image (Only 1 Image)</label>
+                  <input type="file" id="seCoverInput" accept="image/*">
+                  <div id="seCoverPreviewWrap"></div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="seFilesInput">Upload Staff Event Files / Photos (Single or Multiple)</label>
+                <input type="file" id="seFilesInput" multiple accept="image/*,.pdf,.doc,.docx">
+                <div class="admin-file-list" id="sePendingFiles"></div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                <button type="submit" class="btn-navy" id="seSaveBtn">Save Staff Event →</button>
+                <button type="button" class="filter-pill" id="seCancelEditBtn" hidden>Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card">
+            <div class="explorer-toolbar" style="margin-bottom:1rem;">
+              <h2 class="admin-card-title" style="margin-bottom:0;">Staff Events (Session-Wise)</h2>
+              <select id="seSessionFilter" style="padding:0.48rem 0.85rem; border-radius:999px; border:1.5px solid var(--border-light); font-weight:700;"></select>
+            </div>
+            <div id="adminStaffEventsList"></div>
+          </div>
+        </section>
+
+        <!-- MENU 4: HOME BUTTONS -->
+        <section id="panel-home-buttons" class="admin-panel">
+          <div class="admin-card">
+            <div class="explorer-toolbar" style="margin-bottom:1rem;">
+              <div>
+                <h2 class="admin-card-title" style="margin-bottom:0.2rem;">Home Page Hero Buttons (Max 6)</h2>
+                <p style="font-size:0.86rem; color:var(--ink-muted);">Drag up/down to reorder, toggle Show/Hide, edit Name, Icon, or Link. Changes apply live to the Home page.</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.65rem;">
+                <span class="notice-count-badge" id="homeButtonsCount">0 / 6 Buttons</span>
+                <button type="button" class="btn-navy" id="addHomeBtn">+ Add Button</button>
+              </div>
+            </div>
+
+            <div id="homeButtonsEditorList" style="display:grid; gap:0.85rem;"></div>
+
+            <div style="margin-top:1.25rem; display:flex; align-items:center; gap:0.85rem; flex-wrap:wrap;">
+              <button type="button" class="btn-navy" id="saveHomeButtonsBtn">Save &amp; Apply to Home Page →</button>
+              <span id="homeButtonsStatus" style="font-size:0.86rem; font-weight:700; color:var(--teal);"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUPER USER ONLY: RECORD LOG -->
+        <section id="panel-record-log" class="admin-panel">
+          <div class="admin-card" style="padding:1.1rem 1.4rem; margin-bottom:1.15rem; background:linear-gradient(135deg,#f8faff,#eef4fb); border-color:rgba(33,43,140,0.22);">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.85rem;">
+              <div>
+                <div style="font-weight:800; color:var(--navy); font-size:0.98rem;">Database Health &amp; Hourly Backup Engine</div>
+                <div id="dbHealthSummary" style="font-size:0.83rem; color:var(--ink-muted); margin-top:0.2rem;">Checking database health...</div>
+              </div>
+              <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+                <button type="button" class="btn-sm btn-sm--teal" id="dbBackupNowBtn">💾 Backup DB Now</button>
+                <button type="button" class="btn-sm btn-sm--crimson" id="dbRestoreLatestBtn">↺ Restore Latest Backup</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="explorer-toolbar" style="margin-bottom:1rem;">
+              <div>
+                <h2 class="admin-card-title" style="margin-bottom:0.2rem; color:var(--crimson);">System Record Log (IST)</h2>
+                <p style="font-size:0.86rem; color:var(--ink-muted);">Audits every Save, Edit, Delete, and DB Auto-Recovery entry in Indian Standard Time (IST).</p>
+              </div>
+              <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <select id="logSectionFilter" style="padding:0.45rem 0.85rem; border-radius:999px; border:1.5px solid var(--border-light); font-weight:700;">
+                  <option value="all">All Sections</option>
+                  <option value="Notice">Notice</option>
+                  <option value="College Event">College Event</option>
+                  <option value="Staff Event">Staff Event</option>
+                  <option value="Home Buttons">Home Buttons</option>
+                  <option value="Session">Session</option>
+                  <option value="Database">Database</option>
+                </select>
+              </div>
+            </div>
+            <div class="data-table-wrap">
+              <table class="sm-table">
+                <thead>
+                  <tr><th>Date &amp; Time (IST)</th><th>User</th><th>Section</th><th>Action</th><th>Item Title</th><th>Details</th></tr>
+                </thead>
+                <tbody id="recordLogTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add Session Modal -->
+  <div class="modal-backdrop" id="addSessionModal" role="dialog" aria-modal="true" aria-labelledby="addSessionTitle">
+    <div class="modal-dialog" style="max-width:420px;">
+      <button type="button" class="modal-close" id="closeAddSessionBtn" aria-label="Close">✕</button>
+      <h3 id="addSessionTitle" style="font-family:var(--font-display); font-size:1.45rem; color:var(--navy); margin-bottom:0.75rem;">Add Academic Session</h3>
+      <form id="addSessionForm" class="form-grid">
+        <div class="field">
+          <label for="newSessionInput">Session Name (e.g. 2027–28)</label>
+          <input type="text" id="newSessionInput" required placeholder="2027–28">
+        </div>
+        <button type="submit" class="btn-navy">Add Session →</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- File / Media Preview Modal -->
+  <div class="modal-backdrop" id="adminPreviewModal" role="dialog" aria-modal="true" aria-labelledby="adminPreviewTitle">
+    <div class="modal-dialog modal-dialog--wide">
+      <button type="button" class="modal-close" id="closeAdminPreviewBtn" aria-label="Close">✕</button>
+      <h3 id="adminPreviewTitle" style="font-family:var(--font-display); font-size:1.45rem; color:var(--navy); margin-bottom:0.85rem;">File Preview</h3>
+      <div id="adminPreviewBody"></div>
+    </div>
+  </div>
+
+  <script src="js/campus-data.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

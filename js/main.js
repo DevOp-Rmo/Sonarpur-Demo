@@ -5,7 +5,183 @@
 (function () {
   'use strict';
 
-  const DATA = window.SM_DATA || { achievements: [], events: [], notices: [] };
+  const rawStaticData = window.SM_DATA || { achievements: [], events: [], notices: [] };
+
+  function readAdminStorage(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw == null) return null;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function mediaEntryToSrc(entry) {
+    if (!entry) return '';
+    if (typeof entry === 'string') return entry;
+    if (entry.source === 'idb' && entry.id) return 'idb:' + entry.id;
+    return entry.url || entry.remoteFile || '';
+  }
+
+  function normalizeAdminEvent(ev, fallbackCover) {
+    const coverSrc = mediaEntryToSrc(ev.cover) || fallbackCover || 'assets/images/campus-culture.jpg';
+    const rawFiles = Array.isArray(ev.files) ? ev.files : [];
+    const imgs = rawFiles.length
+      ? rawFiles.map(mediaEntryToSrc).filter(Boolean)
+      : (Array.isArray(ev.images) ? ev.images : []);
+    return {
+      ...ev,
+      cover: coverSrc,
+      images: imgs,
+      files: rawFiles
+    };
+  }
+
+  const adminNotices = readAdminStorage('sm_admin_notices_v1');
+  const adminEvents = readAdminStorage('sm_admin_events_v1');
+  const adminAchievements = readAdminStorage('sm_admin_staff_events_v1');
+
+  const dataRefreshListeners = [];
+
+  function clearStaleBrowserTestStorage() {
+    try {
+      [
+        'sm_admin_notices_v1',
+        'sm_admin_events_v1',
+        'sm_admin_staff_events_v1',
+        'sm_admin_home_buttons_v1',
+        'sm_admin_sessions_v1',
+        'sm_admin_logs_v1'
+      ].forEach((k) => localStorage.removeItem(k));
+    } catch { /* ignore */ }
+  }
+
+  function applyNoticesNormalization(arr) {
+    return (arr || []).map((n) => ({
+      ...n,
+      categories: Array.isArray(n.categories) && n.categories.length ? n.categories : [n.category || 'General'],
+      category: (Array.isArray(n.categories) && n.categories[0]) || n.category || 'General',
+      file: n.file || (n.files && n.files[0] ? mediaEntryToSrc(n.files[0]) : '')
+    }));
+  }
+
+  const DATA = {
+    notices: adminNotices ? applyNoticesNormalization(adminNotices) : (rawStaticData.notices || []),
+    events: adminEvents ? adminEvents.map((e) => normalizeAdminEvent(e, 'assets/images/campus-culture.jpg')) : (rawStaticData.events || []),
+    achievements: adminAchievements ? adminAchievements.map((a) => normalizeAdminEvent(a, 'assets/images/classroom-seminar.jpg')) : (rawStaticData.achievements || [])
+  };
+
+  /* ---------- IndexedDB Media Hydration for Front-End ---------- */
+  const idbFrontCache = new Map();
+  let idbFrontPromise = null;
+
+  function openFrontFilesDb() {
+    if (idbFrontPromise) return idbFrontPromise;
+    idbFrontPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('No IDB')); return; }
+      const req = indexedDB.open('sm_admin_files_db', 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('files')) {
+          req.result.createObjectStore('files', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return idbFrontPromise;
+  }
+
+  async function resolveIdbUrl(idbSrc) {
+    if (!idbSrc || !String(idbSrc).startsWith('idb:')) return null;
+    const id = String(idbSrc).slice(4);
+    if (idbFrontCache.has(id)) return idbFrontCache.get(id);
+    try {
+      const db = await openFrontFilesDb();
+      const rec = await new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readonly');
+        const req = tx.objectStore('files').get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      if (!rec) return null;
+      const blob = rec.blob || new Blob([rec.buffer], { type: rec.type || 'application/octet-stream' });
+      const res = { url: URL.createObjectURL(blob), name: rec.name || 'file', type: rec.type || '' };
+      idbFrontCache.set(id, res);
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
+  function mediaSrcHtmlAttr(src) {
+    if (!src) return 'src=""';
+    if (String(src).startsWith('idb:')) {
+      return `src="" data-idb-src="${escapeHtml(src)}"`;
+    }
+    return `src="${encodeURI(src)}"`;
+  }
+
+  function hydrateIdbMedia(root = document) {
+    if (!root) return;
+    root.querySelectorAll('[data-idb-src]').forEach(async (el) => {
+      const ref = el.getAttribute('data-idb-src');
+      const res = await resolveIdbUrl(ref);
+      if (res && res.url) el.src = res.url;
+    });
+    root.querySelectorAll('[data-idb-href]').forEach(async (el) => {
+      const ref = el.getAttribute('data-idb-href');
+      const res = await resolveIdbUrl(ref);
+      if (res && res.url) {
+        el.href = res.url;
+        if (res.name && !el.hasAttribute('download')) el.setAttribute('download', res.name);
+      }
+    });
+  }
+
+  /* ---------- Hero Quick Buttons Sync (Managed via schools.html) ---------- */
+  function renderHeroQuickButtons(explicitList = null) {
+    const heroBtnsWrap = document.querySelector('.hero-quick-btns');
+    if (!heroBtnsWrap) return;
+    const savedBtns = Array.isArray(explicitList) ? explicitList : readAdminStorage('sm_admin_home_buttons_v1');
+    if (!savedBtns) return;
+    const visibleBtns = savedBtns.filter((b) => b && b.visible !== false).slice(0, 6);
+    heroBtnsWrap.innerHTML = visibleBtns.map((b) => {
+      const href = (b.link || '#').trim();
+      const targetAttr = (b.newTab || /^https?:\/\//i.test(href) || /\.pdf$/i.test(href))
+        ? ' target="_blank" rel="noopener"'
+        : '';
+      return `<a href="${escapeHtml(href)}"${targetAttr} class="hero-quick-btn">${escapeHtml(b.icon || '📌')} ${escapeHtml(b.name || 'Link')}</a>`;
+    }).join('');
+  }
+  renderHeroQuickButtons();
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'sm_admin_home_buttons_v1') renderHeroQuickButtons();
+  });
+
+  /* ---------- Authoritative Backend SQLite API Sync ---------- */
+  async function syncFromBackendDb() {
+    if (!window.location.protocol.startsWith('http')) return;
+    try {
+      const res = await fetch('/api/public/data', { cache: 'no-store' });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (!payload || !payload.ok) return;
+
+      clearStaleBrowserTestStorage();
+      if (Array.isArray(payload.notices)) DATA.notices = applyNoticesNormalization(payload.notices);
+      if (Array.isArray(payload.events)) DATA.events = payload.events.map((e) => normalizeAdminEvent(e, 'assets/images/campus-culture.jpg'));
+      if (Array.isArray(payload.achievements)) DATA.achievements = payload.achievements.map((a) => normalizeAdminEvent(a, 'assets/images/classroom-seminar.jpg'));
+      if (Array.isArray(payload.homeButtons)) renderHeroQuickButtons(payload.homeButtons);
+
+      dataRefreshListeners.forEach((fn) => {
+        try { fn(); } catch { /* ignore */ }
+      });
+    } catch {
+      /* static hosting fallback */
+    }
+  }
 
   const COLLEGE = window.SM_COLLEGE || { departments: [], teachers: [], governingBody: [], nonTeachingStaff: [], audits: [], fees: [], iqacCommittee: [], routines: [], aishePdfs: [], aqarPdfs: [], iqacMinutes: [] };
 
@@ -150,6 +326,7 @@
     const bodyEl = document.getElementById('modalBody');
     if (htmlBody) {
       bodyEl.innerHTML = htmlBody;
+      hydrateIdbMedia(bodyEl);
     } else {
       bodyEl.textContent = body || '';
     }
@@ -157,8 +334,17 @@
     if (linkEl) {
       if (actionHref) {
         linkEl.style.display = 'inline-flex';
-        linkEl.href = actionHref;
         linkEl.textContent = actionText || 'Learn More →';
+        if (String(actionHref).startsWith('idb:')) {
+          linkEl.href = '#';
+          linkEl.setAttribute('data-idb-href', actionHref);
+          resolveIdbUrl(actionHref).then((res) => {
+            if (res && res.url) linkEl.href = res.url;
+          });
+        } else {
+          linkEl.removeAttribute('data-idb-href');
+          linkEl.href = actionHref;
+        }
         if (actionTarget) {
           linkEl.setAttribute('target', actionTarget);
           linkEl.setAttribute('rel', 'noopener');
@@ -176,19 +362,33 @@
 
   function openMediaGallery(item, kindLabel, pageHref, pageLabel) {
     const cleanTitle = formatDisplayTitle(item.title);
-    const galleryHtml = (item.images || []).length
-      ? `<div class="modal-gallery">${item.images.map((src, i) => `
-          <a href="${encodeURI(src)}" target="_blank" rel="noopener" title="Open full image ${i + 1}">
-            <img src="${encodeURI(src)}" alt="${escapeHtml(cleanTitle)} photo ${i + 1}" loading="lazy">
-          </a>
-        `).join('')}</div>`
-      : '<p>No gallery images available.</p>';
+    const itemsList = (item.images || []).length
+      ? item.images.map((src, i) => ({
+          src,
+          meta: (item.files && item.files[i]) || null
+        }))
+      : (item.cover ? [{ src: item.cover, meta: null }] : []);
+
+    const galleryHtml = itemsList.length
+      ? `<div class="modal-gallery">${itemsList.map(({ src, meta }, i) => {
+          const isIdb = String(src).startsWith('idb:');
+          const fType = meta && meta.type ? meta.type : '';
+          const fName = (meta && meta.name) || `File ${i + 1}`;
+          const isPdf = fType.includes('pdf') || /\.pdf$/i.test(src) || /\.pdf$/i.test(fName);
+          if (isPdf) {
+            return `<a ${isIdb ? `href="#" data-idb-href="${escapeHtml(src)}"` : `href="${encodeURI(src)}"`} target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;padding:1rem;border:1px solid var(--border-light);border-radius:10px;background:#f8fafc;font-weight:700;color:var(--navy);">📄 ${escapeHtml(fName)} ↗</a>`;
+          }
+          return `<a ${isIdb ? `href="#" data-idb-href="${escapeHtml(src)}"` : `href="${encodeURI(src)}"`} target="_blank" rel="noopener" title="Open full image ${i + 1}">
+            <img ${mediaSrcHtmlAttr(src)} alt="${escapeHtml(cleanTitle)} photo ${i + 1}" loading="lazy">
+          </a>`;
+        }).join('')}</div>`
+      : '<p>No gallery media available.</p>';
 
     openModal({
       category: kindLabel,
       title: cleanTitle,
-      date: item.date ? `Recorded: ${item.date} • ${(item.images || []).length} Photo(s)` : `${(item.images || []).length} Photo(s)`,
-      htmlBody: `<p style="color:var(--ink-muted); margin-bottom:0.65rem;">Click any image below to open full resolution.</p>${galleryHtml}`,
+      date: item.date ? `Recorded: ${item.date} • ${itemsList.length} File(s)` : `${itemsList.length} File(s)`,
+      htmlBody: `<p style="color:var(--ink-muted); margin-bottom:0.65rem;">Click any item below to open full resolution.</p>${galleryHtml}`,
       actionHref: pageHref,
       actionText: pageLabel
     });
@@ -337,42 +537,56 @@
 
   /* ---------- Homepage Column 1: Latest Staff Achievement ---------- */
   const homeAchEl = document.getElementById('homeAchievementCard');
-  if (homeAchEl && DATA.achievements.length) {
+  function renderHomeAchievement() {
+    if (!homeAchEl || !DATA.achievements.length) return;
     const latest = DATA.achievements[0];
     const cleanTitle = formatDisplayTitle(latest.title);
     homeAchEl.innerHTML = `
       <div class="hap-spotlight-img">
-        <img src="${encodeURI(latest.cover)}" alt="${escapeHtml(cleanTitle)}" loading="lazy">
+        <img ${mediaSrcHtmlAttr(latest.cover)} alt="${escapeHtml(cleanTitle)}" loading="lazy">
       </div>
       <div class="hap-news-list" style="margin-bottom:0.85rem;">
         <div class="hap-news-item" style="border-bottom:none; padding-bottom:0;">
           <h4>${escapeHtml(cleanTitle)}</h4>
-          <p>${latest.date ? `Published ${escapeHtml(latest.date)} • ` : ''}${latest.images.length} Image(s) Archived</p>
+          <p>${latest.date ? `Published ${escapeHtml(latest.date)} • ` : ''}${(latest.images || []).length} Image(s) Archived</p>
         </div>
       </div>
       <button type="button" class="btn-card-action btn-card-action--teal" id="homeViewAchievementBtn">View Achievement →</button>
     `;
+    hydrateIdbMedia(homeAchEl);
     document.getElementById('homeViewAchievementBtn').addEventListener('click', () => {
       openMediaGallery(latest, 'Staff Achievement', 'staff-achievements.html', 'All Staff Achievements →');
     });
+  }
+  if (homeAchEl) {
+    renderHomeAchievement();
+    dataRefreshListeners.push(renderHomeAchievement);
   }
 
   /* ---------- Homepage Column 2: Last 4 College Events Slider ---------- */
   const eventsDeck = document.getElementById('eventsDeck');
   const eventDots = document.getElementById('eventDots');
+  let eventsDeckTimer = null;
 
-  if (eventsDeck && eventDots && DATA.events.length) {
+  function renderHomeEventsDeck() {
+    if (!eventsDeck || !eventDots || !DATA.events.length) return;
+    if (eventsDeckTimer) {
+      clearInterval(eventsDeckTimer);
+      eventsDeckTimer = null;
+    }
+    eventDots.innerHTML = '';
     const lastFour = DATA.events.slice(0, 4);
     eventsDeck.innerHTML = lastFour.map((ev, idx) => `
       <div class="event-slide ${idx === 0 ? 'active' : ''}">
         <div class="event-slide-img">
-          <img src="${encodeURI(ev.cover)}" alt="${escapeHtml(ev.title)}" loading="lazy">
+          <img ${mediaSrcHtmlAttr(ev.cover)} alt="${escapeHtml(ev.title)}" loading="lazy">
         </div>
         <h4>${escapeHtml(ev.title)}</h4>
-        <p>${ev.date ? `${escapeHtml(ev.date)} • ` : ''}${ev.images.length} Photo(s) in Archive</p>
+        <p>${ev.date ? `${escapeHtml(ev.date)} • ` : ''}${(ev.images || []).length} Photo(s) in Archive</p>
         <button type="button" class="btn-card-action btn-card-action--light home-view-event-btn" data-ev-idx="${idx}">View Event →</button>
       </div>
     `).join('');
+    hydrateIdbMedia(eventsDeck);
 
     eventsDeck.querySelectorAll('.home-view-event-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -401,9 +615,13 @@
       dots.forEach((d, i) => d.classList.toggle('active', i === idx));
     }
 
-    setInterval(() => {
+    eventsDeckTimer = setInterval(() => {
       goEvent((activeSlide + 1) % slides.length);
     }, 5200);
+  }
+  if (eventsDeck && eventDots) {
+    renderHomeEventsDeck();
+    dataRefreshListeners.push(renderHomeEventsDeck);
   }
 
   /* ---------- Graph-Paper Noticeboard (1-Week Scrolling Home + Full 488-Notice Page) ---------- */
@@ -419,22 +637,58 @@
       btn.addEventListener('click', () => {
         const item = DATA.notices[Number(btn.dataset.noticeIdx)];
         if (!item) return;
-        const fileUrl = item.file ? encodeURI(item.file) : item.remoteFile;
-        const isPdf = fileUrl && fileUrl.toLowerCase().includes('.pdf');
+        const catsLabel = (Array.isArray(item.categories) && item.categories.length)
+          ? item.categories.join(', ')
+          : (item.category || 'General');
+        const filesList = Array.isArray(item.files) && item.files.length
+          ? item.files
+          : (item.file || item.remoteFile
+              ? [{ name: 'Circular Document', url: item.file || item.remoteFile, type: (item.file || item.remoteFile).toLowerCase().includes('.pdf') ? 'application/pdf' : '' }]
+              : []);
+
+        const firstFile = filesList[0];
+        const firstRef = firstFile ? mediaEntryToSrc(firstFile) : '';
+        const isFirstPdf = firstFile && ((firstFile.type || '').includes('pdf') || firstRef.toLowerCase().includes('.pdf'));
+        const isFirstImg = firstFile && ((firstFile.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(firstRef));
+
+        let htmlBody = '';
+        if (isFirstPdf) {
+          htmlBody += `<iframe ${mediaSrcHtmlAttr(firstRef)} title="${escapeHtml(item.title)}" style="width:100%; height:440px; border:1px solid var(--border-light); border-radius:10px;"></iframe>`;
+        } else if (isFirstImg) {
+          htmlBody += `<img ${mediaSrcHtmlAttr(firstRef)} alt="${escapeHtml(item.title)}" style="max-width:100%; max-height:420px; border-radius:10px; display:block; margin:0 auto;">`;
+        } else {
+          htmlBody += `<p style="margin-bottom:0.75rem;">Official college notice dated <strong>${escapeHtml(item.dateRaw)}</strong>.</p>`;
+        }
+
+        if (filesList.length > 1) {
+          htmlBody += `<div style="margin-top:0.85rem;display:flex;gap:0.5rem;flex-wrap:wrap;">` +
+            filesList.map((f, idx) => {
+              const ref = mediaEntryToSrc(f);
+              const isIdb = String(ref).startsWith('idb:');
+              return `<a ${isIdb ? `href="#" data-idb-href="${escapeHtml(ref)}"` : `href="${encodeURI(ref)}"`} target="_blank" rel="noopener" class="filter-pill" style="text-decoration:none;">📎 ${escapeHtml(f.name || `Attachment ${idx + 1}`)} ↗</a>`;
+            }).join('') +
+            `</div>`;
+        }
+
         openModal({
-          category: `${item.category} Circular`,
+          category: `${catsLabel} Circular`,
           title: item.title,
           date: `Date: ${item.dateRaw}`,
-          htmlBody: isPdf
-            ? `<iframe src="${fileUrl}" title="${escapeHtml(item.title)}" style="width:100%; height:440px; border:1px solid var(--border-light); border-radius:10px;"></iframe>`
-            : `<p style="margin-bottom:0.75rem;">Official college notice dated <strong>${escapeHtml(item.dateRaw)}</strong>.</p>
-               ${fileUrl ? `<p><a href="${fileUrl}" target="_blank" rel="noopener" style="color:var(--navy); font-weight:700; text-decoration:underline;">Open Official Notice Link ↗</a></p>` : ''}`,
-          actionHref: fileUrl || 'notices.html',
-          actionText: isPdf ? 'Open / Download PDF ↗' : 'Open Official Link ↗',
-          actionTarget: fileUrl ? '_blank' : ''
+          htmlBody,
+          actionHref: firstRef || 'notices.html',
+          actionText: isFirstPdf ? 'Open / Download PDF ↗' : (firstRef ? 'Open Attachment ↗' : 'View All Notices →'),
+          actionTarget: firstRef ? '_blank' : ''
         });
       });
     });
+  }
+
+  function noticeMatchesCategory(n, activeCat) {
+    if (activeCat === 'all') return true;
+    if (Array.isArray(n.categories) && n.categories.length) {
+      return n.categories.includes(activeCat);
+    }
+    return n.category === activeCat;
   }
 
   function renderNoticeItemHtml(n) {
@@ -461,8 +715,8 @@
       const q = query.trim().toLowerCase();
 
       if (isHomeMarquee) {
-        const weekly = DATA.notices.filter((n) => isNoticeNew(n) && (activeCat === 'all' || n.category === activeCat));
-        const items = weekly.length ? weekly : DATA.notices.filter((n) => activeCat === 'all' || n.category === activeCat).slice(0, 6);
+        const weekly = DATA.notices.filter((n) => isNoticeNew(n) && noticeMatchesCategory(n, activeCat));
+        const items = weekly.length ? weekly : DATA.notices.filter((n) => noticeMatchesCategory(n, activeCat)).slice(0, 6);
         const noteText = weekly.length
           ? `Last 7 Days (${weekly.length} Active) • Auto-Scrolling`
           : `No ${activeCat} notices in last 7 days • Latest shown`;
@@ -487,7 +741,7 @@
       }
 
       const filtered = DATA.notices.filter((n) => {
-        const matchCat = activeCat === 'all' || n.category === activeCat;
+        const matchCat = noticeMatchesCategory(n, activeCat);
         const matchYear = activeYear === 'all' || String(n.year) === activeYear;
         const matchQ = !q || n.title.toLowerCase().includes(q) || n.dateRaw.toLowerCase().includes(q) || String(n.id).includes(q);
         return matchCat && matchYear && matchQ;
@@ -530,26 +784,29 @@
     }
 
     renderNotices();
+    dataRefreshListeners.push(renderNotices);
   }
 
   /* ---------- Dedicated Staff Achievements Page ---------- */
   const achievementsGrid = document.getElementById('achievementsGrid');
-  if (achievementsGrid && DATA.achievements.length) {
+  function renderAchievementsGrid() {
+    if (!achievementsGrid || !DATA.achievements.length) return;
     achievementsGrid.innerHTML = DATA.achievements.map((a, idx) => {
       const cleanTitle = formatDisplayTitle(a.title);
       return `
         <article class="info-card">
           <div>
             <div class="card-thumb">
-              <img src="${encodeURI(a.cover)}" alt="${escapeHtml(cleanTitle)}" loading="lazy">
+              <img ${mediaSrcHtmlAttr(a.cover)} alt="${escapeHtml(cleanTitle)}" loading="lazy">
             </div>
-            <span class="badge-pill">${a.date ? escapeHtml(a.date) : 'Achievement'} • ${a.images.length} Photo(s)</span>
+            <span class="badge-pill">${a.date ? escapeHtml(a.date) : 'Achievement'} • ${(a.images || []).length} Photo(s)</span>
             <h3 style="margin-top:0.65rem; margin-bottom:0.65rem;">${escapeHtml(cleanTitle)}</h3>
           </div>
           <button type="button" class="btn-card-action btn-card-action--teal view-ach-btn" data-ach-idx="${idx}">View Achievement →</button>
         </article>
       `;
     }).join('');
+    hydrateIdbMedia(achievementsGrid);
 
     achievementsGrid.querySelectorAll('.view-ach-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -557,6 +814,10 @@
         if (item) openMediaGallery(item, 'Staff Achievement', '', '');
       });
     });
+  }
+  if (achievementsGrid) {
+    renderAchievementsGrid();
+    dataRefreshListeners.push(renderAchievementsGrid);
   }
 
   /* ---------- Dedicated College Events Page ---------- */
@@ -585,14 +846,15 @@
         <article class="info-card">
           <div>
             <div class="card-thumb">
-              <img src="${encodeURI(ev.cover)}" alt="${escapeHtml(ev.title)}" loading="lazy">
+              <img ${mediaSrcHtmlAttr(ev.cover)} alt="${escapeHtml(ev.title)}" loading="lazy">
             </div>
-            <span class="badge-pill" style="background:var(--bg-blush); color:var(--crimson);">${ev.date ? escapeHtml(ev.date) : 'Campus Event'} • ${ev.images.length} Photo(s)</span>
+            <span class="badge-pill" style="background:var(--bg-blush); color:var(--crimson);">${ev.date ? escapeHtml(ev.date) : 'Campus Event'} • ${(ev.images || []).length} Photo(s)</span>
             <h3 style="margin-top:0.65rem; margin-bottom:0.65rem;">${escapeHtml(ev.title)}</h3>
           </div>
           <button type="button" class="btn-card-action view-ev-btn" data-ev-id="${escapeHtml(ev.id)}">View Event →</button>
         </article>
       `).join('');
+      hydrateIdbMedia(eventsGrid);
 
       eventsGrid.querySelectorAll('.view-ev-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -618,6 +880,7 @@
     }
 
     renderEventsPage();
+    dataRefreshListeners.push(renderEventsPage);
   }
 
   /* ---------- Academics Page Directory ---------- */
@@ -1280,22 +1543,22 @@
       { kind: 'campus', title: 'Campus Architecture & Courtyard', date: 'Sonarpur Campus', cover: 'assets/images/hero-campus.jpg', images: ['assets/images/hero-campus.jpg', 'assets/images/classroom-seminar.jpg', 'assets/images/library-study.jpg'] },
       { kind: 'campus', title: 'Science Laboratories & Computing', date: 'Academic Block', cover: 'assets/images/science-lab.jpg', images: ['assets/images/science-lab.jpg', 'assets/images/sports-day.jpg', 'assets/images/campus-culture.jpg'] }
     ];
-    const allAlbums = [
-      ...campusAlbum,
-      ...DATA.events.map((e) => ({ ...e, kind: 'events' })),
-      ...DATA.achievements.map((a) => ({ ...a, kind: 'achievements', title: formatDisplayTitle(a.title) }))
-    ];
     let gFilter = 'all';
     let gQuery = '';
 
     function renderGallery() {
+      const allAlbums = [
+        ...campusAlbum,
+        ...DATA.events.map((e) => ({ ...e, kind: 'events' })),
+        ...DATA.achievements.map((a) => ({ ...a, kind: 'achievements', title: formatDisplayTitle(a.title) }))
+      ];
       const q = gQuery.trim().toLowerCase();
       const items = allAlbums.filter((a) => (gFilter === 'all' || a.kind === gFilter) && (!q || a.title.toLowerCase().includes(q)));
       galleryGrid.innerHTML = items.length
-        ? items.map((a, idx) => `
+        ? items.map((a) => `
             <article class="info-card">
               <div>
-                <div class="card-thumb"><img src="${encodeURI(a.cover)}" alt="${escapeHtml(a.title)}" loading="lazy"></div>
+                <div class="card-thumb"><img ${mediaSrcHtmlAttr(a.cover)} alt="${escapeHtml(a.title)}" loading="lazy"></div>
                 <span class="badge-pill">${escapeHtml(a.date || a.kind)} • ${(a.images || []).length} Photo(s)</span>
                 <h3 style="margin-top:0.6rem; margin-bottom:0.6rem;">${escapeHtml(a.title)}</h3>
               </div>
@@ -1303,6 +1566,7 @@
             </article>
           `).join('')
         : '<div class="info-card" style="grid-column:1/-1;"><p>No albums match your filter.</p></div>';
+      hydrateIdbMedia(galleryGrid);
 
       galleryGrid.querySelectorAll('.gallery-open-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1321,7 +1585,10 @@
     });
     if (gallerySearchInput) gallerySearchInput.addEventListener('input', (e) => { gQuery = e.target.value; renderGallery(); });
     renderGallery();
+    dataRefreshListeners.push(renderGallery);
   }
+
+  syncFromBackendDb();
 
   /* ---------- Contact Form ---------- */
   const contactForm = document.getElementById('contactForm');
