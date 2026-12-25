@@ -375,7 +375,7 @@
     });
   }
 
-  /* ---------- Mobile Drawer ---------- */
+  /* ---------- Mobile Drawer & Accordion Submenus ---------- */
   const openMenuBtn = document.getElementById('openMobileMenu');
   const closeMenuBtn = document.getElementById('closeMobileMenu');
   const drawer = document.getElementById('mobileDrawer');
@@ -393,6 +393,46 @@
   if (openMenuBtn) openMenuBtn.addEventListener('click', () => toggleDrawer(true));
   if (closeMenuBtn) closeMenuBtn.addEventListener('click', () => toggleDrawer(false));
   if (backdrop) backdrop.addEventListener('click', () => toggleDrawer(false));
+
+  if (drawer) {
+    const accBtns = Array.from(drawer.querySelectorAll('.drawer-acc-btn'));
+    accBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.drawer-acc-item');
+        const panel = item && item.querySelector('.drawer-acc-panel');
+        if (!panel) return;
+        const willOpen = !panel.classList.contains('open');
+        accBtns.forEach((otherBtn) => {
+          const otherPanel = otherBtn.closest('.drawer-acc-item')?.querySelector('.drawer-acc-panel');
+          otherBtn.setAttribute('aria-expanded', 'false');
+          otherBtn.classList.remove('is-expanded');
+          if (otherPanel) otherPanel.classList.remove('open');
+        });
+        if (willOpen) {
+          btn.setAttribute('aria-expanded', 'true');
+          btn.classList.add('is-expanded');
+          panel.classList.add('open');
+        }
+      });
+    });
+
+    const subBtns = Array.from(drawer.querySelectorAll('.drawer-sub-acc-btn'));
+    subBtns.forEach((subBtn) => {
+      subBtn.addEventListener('click', () => {
+        const subItem = subBtn.closest('.drawer-sub-item');
+        const subPanel = subItem && subItem.querySelector('.drawer-sub-acc-panel');
+        if (!subPanel) return;
+        const willOpen = !subPanel.classList.contains('open');
+        subBtn.setAttribute('aria-expanded', String(willOpen));
+        subBtn.classList.toggle('is-expanded', willOpen);
+        subPanel.classList.toggle('open', willOpen);
+      });
+    });
+
+    drawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => toggleDrawer(false));
+    });
+  }
 
   /* ---------- Modal Helper (Text + Gallery Support) ---------- */
   const modal = document.getElementById('detailModal');
@@ -517,9 +557,13 @@
     });
   }
 
-  /* ---------- (i) Quick Access Slide-Over Drawer (BESC Signature) ---------- */
-  const quickAccessBtn = document.getElementById('openQuickAccess');
-  if (quickAccessBtn) {
+  /* ---------- (i) Quick Access Slide-Over Drawer (Desktop + Mobile Triggers) ---------- */
+  const quickAccessBtns = [
+    document.getElementById('openQuickAccess'),
+    document.getElementById('openQuickAccessMobile')
+  ].filter(Boolean);
+
+  if (quickAccessBtns.length) {
     const qaBackdrop = document.createElement('div');
     qaBackdrop.className = 'quick-access-backdrop';
     qaBackdrop.id = 'qaBackdrop';
@@ -574,11 +618,16 @@
       qaDrawer.classList.toggle('open', open);
       qaBackdrop.classList.toggle('open', open);
       qaDrawer.setAttribute('aria-hidden', String(!open));
-      quickAccessBtn.setAttribute('aria-expanded', String(open));
+      quickAccessBtns.forEach((btn) => btn.setAttribute('aria-expanded', String(open)));
       document.body.classList.toggle('nav-open', open);
     }
 
-    quickAccessBtn.addEventListener('click', () => setQA(true));
+    quickAccessBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (typeof toggleDrawer === 'function') toggleDrawer(false);
+        setQA(true);
+      });
+    });
     document.getElementById('closeQuickAccess').addEventListener('click', () => setQA(false));
     qaBackdrop.addEventListener('click', () => setQA(false));
     document.addEventListener('keydown', (e) => {
@@ -1163,13 +1212,22 @@
       return escapeHtml(s).replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--navy); font-weight:700; text-decoration:underline;">Open Link ↗</a>`);
     }
 
+    function isEmptyFacultyVal(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return true;
+      const stripped = s.replace(/duration\s*:\s*/gi, '').replace(/[n\/.\sa—–\-_,:;]+/gi, '');
+      if (!stripped) return true;
+      return /^(na|nil|none|not\s*applicable)$/i.test(s.replace(/[.\s\/-]+/g, ''));
+    }
+
     function renderProfileSection(title, items) {
-      if (!items || !items.length) return '';
+      const cleanItems = (items || []).filter((it) => it && !isEmptyFacultyVal(it.value));
+      if (!cleanItems.length) return '';
       return `
         <section class="faculty-detail-card">
           <h3>${escapeHtml(title)}</h3>
           <div class="faculty-kv-list">
-            ${items.map((it) => `
+            ${cleanItems.map((it) => `
               <div class="faculty-kv-row">
                 <div class="faculty-kv-label">${escapeHtml(it.label)}</div>
                 <div class="faculty-kv-val">${formatValueReadable(it.value)}</div>
@@ -1194,27 +1252,32 @@
       bescFacultyGrid.style.display = 'none';
       facultySingleView.style.display = 'block';
 
-      const dojItem = (fac.teaching || []).find((x) => x.label === 'Date of Joining');
-      const teachingFiltered = (fac.teaching || []).filter((x) => x.label !== 'Date of Joining');
+      const dojItem = (fac.teaching || []).find((x) => x.label === 'Date of Joining' && !isEmptyFacultyVal(x.value));
+      const teachingFiltered = (fac.teaching || []).filter((x) => x.label !== 'Date of Joining' && !isEmptyFacultyVal(x.value));
+      const cleanRoles = (fac.additionalRoles || []).filter((r) => !isEmptyFacultyVal(r));
+      const hasQual = (fac.qualifications || []).some((x) => !isEmptyFacultyVal(x.value));
+      const hasRes = (fac.research || []).some((x) => !isEmptyFacultyVal(x.value));
 
-      const rolesSection = (fac.additionalRoles && fac.additionalRoles.length)
+      const rolesSection = cleanRoles.length
         ? `<section class="faculty-detail-card">
             <h3>Institutional &amp; Academic Roles</h3>
-            <ul class="nsou-reader-list">${fac.additionalRoles.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+            <ul class="nsou-reader-list">${cleanRoles.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
           </section>`
         : '';
 
-      const visionMissionSection = (fac.deptVision || fac.deptMission)
+      const cleanVision = !isEmptyFacultyVal(fac.deptVision) ? fac.deptVision : '';
+      const cleanMission = !isEmptyFacultyVal(fac.deptMission) ? fac.deptMission : '';
+      const visionMissionSection = (cleanVision || cleanMission)
         ? `<section class="faculty-detail-card">
             <h3>Department Vision &amp; Mission (${escapeHtml(fac.department)})</h3>
             <div class="faculty-kv-list">
-              ${fac.deptVision ? `<div class="faculty-kv-row"><div class="faculty-kv-label">Vision</div><div class="faculty-kv-val">${escapeHtml(fac.deptVision)}</div></div>` : ''}
-              ${fac.deptMission ? `<div class="faculty-kv-row"><div class="faculty-kv-label">Mission</div><div class="faculty-kv-val">${escapeHtml(fac.deptMission)}</div></div>` : ''}
+              ${cleanVision ? `<div class="faculty-kv-row"><div class="faculty-kv-label">Vision</div><div class="faculty-kv-val">${escapeHtml(cleanVision)}</div></div>` : ''}
+              ${cleanMission ? `<div class="faculty-kv-row"><div class="faculty-kv-label">Mission</div><div class="faculty-kv-val">${escapeHtml(cleanMission)}</div></div>` : ''}
             </div>
           </section>`
         : '';
 
-      const basicNoteSection = (!fac.qualifications.length && !teachingFiltered.length && !fac.research.length)
+      const basicNoteSection = (!hasQual && !teachingFiltered.length && !hasRes && !cleanRoles.length)
         ? `<section class="faculty-detail-card">
             <h3>Academic Profile</h3>
             <p style="color:var(--ink-muted);">Member of the Department of <strong>${escapeHtml(fac.department)}</strong> at Sonarpur Mahavidyalaya, serving as <strong>${escapeHtml(fac.designation)}</strong>.</p>
@@ -1249,7 +1312,16 @@
       `;
 
       document.getElementById('backToFacultyListBtn').addEventListener('click', () => closeFacultyProfile(true));
-      window.scrollTo({ top: 120, behavior: 'smooth' });
+      if (pushUrl) {
+        const dirSec = document.getElementById('facultyDirectorySection');
+        const hdrEl = document.getElementById('siteHeader');
+        const targetY = dirSec
+          ? Math.max(0, dirSec.getBoundingClientRect().top + window.scrollY - ((hdrEl && hdrEl.offsetHeight) || 88))
+          : 0;
+        window.scrollTo({ top: targetY, behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0 });
+      }
     }
 
     function closeFacultyProfile(pushUrl) {

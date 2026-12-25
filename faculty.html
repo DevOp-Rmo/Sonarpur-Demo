@@ -65,7 +65,7 @@
                   </div>
 
                   <div class="mega-media-card">
-                    <img src="assets/images/hero-campus.jpg" alt="Sonarpur Mahavidyalaya Campus">
+                    <img src="SPM.jpeg" alt="Sonarpur Mahavidyalaya Campus">
                     <div class="mega-media-caption">Sonarpur Mahavidyalaya • Est. 1985</div>
                   </div>
 
@@ -130,7 +130,7 @@
                   </div>
 
                   <div class="mega-media-card">
-                    <img src="assets/images/classroom-seminar.jpg" alt="Academic Departments & Classrooms">
+                    <img src="2-1.webp" alt="Academic Departments & Classrooms">
                     <div class="mega-media-caption">Arts, Commerce &amp; Science • CU CCF</div>
                   </div>
 
@@ -191,7 +191,7 @@
                   </div>
 
                   <div class="mega-media-card">
-                    <img src="assets/images/campus-culture.jpg" alt="Student Life at Sonarpur Mahavidyalaya">
+                    <img src="14-1.webp" alt="Student Life at Sonarpur Mahavidyalaya">
                     <div class="mega-media-caption">Admissions &amp; Scholarships • Est. 1985</div>
                   </div>
                 </div>
@@ -209,53 +209,177 @@
         </nav>
       </div>
 
-      <button class="mobile-menu-btn" id="openMobileMenu" aria-label="Open menu" aria-expanded="false">☰</button>
+      <div class="mobile-header-actions">
+        <button type="button" class="info-circle-btn mobile-qa-btn" id="openQuickAccessMobile" aria-label="Open Quick Access" aria-expanded="false">i</button>
+        <button type="button" class="mobile-menu-btn" id="openMobileMenu" aria-label="Open menu" aria-expanded="false">☰</button>
+      </div>
     </div>
   </header>
 
-  <!-- Mobile Drawer -->
+  <!-- Mobile Drawer (Accordion: Main Menu -> Click to Open Sub) -->
   <div class="mobile-drawer-backdrop" id="drawerBackdrop"></div>
   <aside class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
     <div class="drawer-header">
-      <div class="brand-lockup">
-        <img src="logo-transparent-768x768.webp" alt="Crest" class="brand-crest" width="44" height="44">
-        <span class="brand-wordmark-top" style="font-size:0.98rem;">Sonarpur Mahavidyalaya</span>
+      <div class="brand-lockup" style="gap:0.6rem;">
+        <img src="logo-transparent-768x768.webp" alt="Crest" class="brand-crest" width="40" height="40" style="width:40px;height:40px;">
+        <span class="brand-wordmark-top" style="font-size:0.98rem;white-space:normal;">Sonarpur Mahavidyalaya</span>
       </div>
-      <button class="drawer-close" id="closeMobileMenu" aria-label="Close menu">✕</button>
+      <button type="button" class="drawer-close" id="closeMobileMenu" aria-label="Close menu">✕</button>
     </div>
-    <nav class="drawer-nav">
+    <nav class="drawer-nav" aria-label="Mobile Navigation">
       <a href="index.html" class="drawer-link">Home</a>
-      <div class="drawer-group-title">Portals</div>
+
+      <!-- Main 1: College -->
+      <div class="drawer-acc-item">
+        <button type="button" class="drawer-acc-btn active" aria-expanded="false">
+          <span>College</span>
+          <span class="drawer-acc-arrow" aria-hidden="true">▾</span>
+        </button>
+        <div class="drawer-acc-panel">
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>A. College</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="college.html#about-us">About Us</a>
+              <a href="from-the-principal.html">From the Principal</a>
+              <a href="college.html#accreditation">Accreditation / Affiliation</a>
+              <a href="mission-vision.html">Mission &amp; Vision</a>
+              <a href="college.html#code-of-conduct">Code of Conduct</a>
+              <a href="faculty.html">Faculty</a>
+              <a href="college.html#alumni">Alumni</a>
+              <a href="staff-achievements.html">Achievements</a>
+              <a href="safety-measures.html">Safety Measures</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>B. Administration</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="administration.html#organogram">Organogram</a>
+              <a href="administration.html#governing-body">Governing Body (GB)</a>
+              <a href="administration.html#teachers-council">Teachers’ Council</a>
+              <a href="administration.html#library">Library</a>
+              <a href="administration.html#office">Office</a>
+              <a href="administration.html#cells-committees">Cells &amp; Committees</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>C. Quality</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="iqac.html">IQAC</a>
+              <a href="nirf.html">NIRF (2026)</a>
+              <a href="aishe.html">AISHE</a>
+              <a href="audit.html">Audits</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>D. Facilities</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="facilities.html#sports">Sports</a>
+              <a href="facilities.html#gym">Gym</a>
+              <a href="ncc.html">NCC</a>
+              <a href="facilities.html#nss">NSS</a>
+              <a href="facilities.html#canteen">Canteen</a>
+              <a href="facilities.html#common-room">Common Room</a>
+              <a href="facilities.html#placement">Career Counselling &amp; Placement</a>
+              <a href="admissions.html#scholarships">Scholarships</a>
+              <a href="facilities.html#train-concession">Student Train Concession</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main 2: Academics -->
+      <div class="drawer-acc-item">
+        <button type="button" class="drawer-acc-btn" aria-expanded="false">
+          <span>Academics</span>
+          <span class="drawer-acc-arrow" aria-hidden="true">▾</span>
+        </button>
+        <div class="drawer-acc-panel">
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>A. Arts (10 Depts)</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="department.html?dept=bengali">Bengali</a>
+              <a href="department.html?dept=english">English</a>
+              <a href="department.html?dept=history">History</a>
+              <a href="department.html?dept=political-science">Political Science</a>
+              <a href="department.html?dept=philosophy">Philosophy</a>
+              <a href="department.html?dept=education">Education</a>
+              <a href="department.html?dept=sociology">Sociology</a>
+              <a href="department.html?dept=economics">Economics</a>
+              <a href="department.html?dept=geography">Geography</a>
+              <a href="department.html?dept=physical-education">Physical Education</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>B. Commerce</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="department.html?dept=commerce">Accounting &amp; Finance</a>
+              <a href="academics.html?stream=commerce">All Commerce Programs</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>C. Science (6 Depts)</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="department.html?dept=computer-science">Computer Science</a>
+              <a href="department.html?dept=physics">Physics</a>
+              <a href="department.html?dept=mathematics">Mathematics</a>
+              <a href="department.html?dept=zoology">Zoology</a>
+              <a href="department.html?dept=botany">Botany</a>
+              <a href="department.html?dept=physiology">Physiology</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>D. Routine &amp; Calendar</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="routine.html">Class &amp; Exam Routine</a>
+              <a href="cu-circular-rules.html">CU Circular &amp; Rules</a>
+              <a href="holidays.html">List of Holidays</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main 3: Admission -->
+      <div class="drawer-acc-item">
+        <button type="button" class="drawer-acc-btn" aria-expanded="false">
+          <span>Admission</span>
+          <span class="drawer-acc-arrow" aria-hidden="true">▾</span>
+        </button>
+        <div class="drawer-acc-panel">
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>2027</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="admissions.html#admission-2027">Admission Portal 2027 →</a>
+              <a href="eligibility.html">Eligibility &amp; Intake Capacity</a>
+              <a href="admissions.html#fees-structure">Fee Structure</a>
+              <a href="course-structure-ccf.html">Course Structure – CCF</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>2028</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="admissions.html#admission-2028">Admission 2028 Overview →</a>
+              <a href="courses-offered.html">Approved Subject Combinations</a>
+            </div>
+          </div>
+          <div class="drawer-sub-item">
+            <button type="button" class="drawer-sub-acc-btn" aria-expanded="false"><span>Archive</span><span>▾</span></button>
+            <div class="drawer-sub-acc-panel">
+              <a href="admissions.html#admission-archive">Admission Archive (2025–26) →</a>
+              <a href="notices.html">All Admission Notices</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <a href="nsou.html" class="drawer-link">NSOU</a>
+      <a href="notices.html" class="drawer-link">Notice Board</a>
       <a href="gallery.html" class="drawer-link">Gallery</a>
       <a href="staff-dashboard.html" class="drawer-link">Staff Dashboard</a>
-      <a href="student-dashboard.html" class="drawer-link">Student Dashboard</a>
-      <div class="drawer-group-title">College</div>
-      <a href="college.html" class="drawer-link active">A. College (About, Faculty)</a>
-      <div class="drawer-sub">
-        <a href="from-the-principal.html">From the Principal</a>
-        <a href="mission-vision.html">Mission &amp; Vision</a>
-        <a href="safety-measures.html">Safety Measures</a>
-        <a href="administration.html">B. Administration (GB, Library, Office)</a>
-        <a href="iqac.html">C. Quality — IQAC</a>
-        <a href="nirf.html">NIRF (2026)</a>
-        <a href="aishe.html">AISHE</a>
-        <a href="audit.html">Audits</a>
-        <a href="facilities.html">D. Facilities (Sports, NCC, NSS)</a>
-      </div>
-      <div class="drawer-group-title">Academics</div>
-      <a href="academics.html" class="drawer-link">Departments (Arts, Commerce, Science)</a>
-      <div class="drawer-sub">
-        <a href="academics.html?stream=arts">Arts Departments (10)</a>
-        <a href="department.html?dept=commerce">Commerce (Accounting &amp; Finance)</a>
-        <a href="academics.html?stream=science">Science Departments (6)</a>
-        <a href="routine.html">Class &amp; Exam Routine</a>
-      </div>
-      <div class="drawer-group-title">Admission &amp; Notices</div>
-      <a href="admissions.html" class="drawer-link">Admission (2027, 2028, Archive)</a>
-      <a href="nsou.html" class="drawer-link">NSOU Learner’s Centre</a>
-      <a href="notices.html" class="drawer-link">Notice Board</a>
-      <a href="contact.html" class="drawer-link">Contact Campus</a>
+      <a href="contact.html" class="drawer-link">Contact Us</a>
     </nav>
+    <div class="drawer-footer-cta">
+      <a href="student-dashboard.html" class="drawer-student-cta">🎓 Student Dashboard →</a>
+    </div>
   </aside>
 
   <main>
@@ -291,7 +415,7 @@
             </select>
             <div class="search-box">
               <span class="search-icon" aria-hidden="true">🔍</span>
-              <input type="search" id="bescFacultySearch" placeholder="Search faculty name or research...">
+              <input type="search" id="bescFacultySearch" placeholder="Search name or research...">
             </div>
           </div>
           <span class="notice-count-badge" id="facultyCountBadge">Loading Faculty...</span>
