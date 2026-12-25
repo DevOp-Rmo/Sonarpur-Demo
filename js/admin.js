@@ -73,6 +73,7 @@
     COLLEGE_EVENTS: 'sm_admin_events_v1',
     STAFF_EVENTS: 'sm_admin_staff_events_v1',
     HOME_BUTTONS: 'sm_admin_home_buttons_v1',
+    POPUPS: 'sm_admin_popups_v1',
     ACADEMIC_SESSIONS: 'sm_admin_sessions_v1',
     LOGS: 'sm_admin_logs_v1'
   };
@@ -327,6 +328,7 @@
     collegeEvents: [],
     staffEvents: [],
     homeButtons: [],
+    popups: [],
     logs: [],
     dbHealth: null,
     editingNoticeId: null,
@@ -337,6 +339,8 @@
     editingSeId: null,
     pendingSeCover: null,
     pendingSeFiles: [],
+    editingPopupId: null,
+    pendingPopupImage: null,
     sessionModalTarget: 'notice'
   };
 
@@ -431,6 +435,7 @@
       state.collegeEvents = data.collegeEvents || [];
       state.staffEvents = data.staffEvents || [];
       state.homeButtons = data.homeButtons || [];
+      state.popups = data.popups || [];
       state.logs = data.logs || [];
       state.dbHealth = data.dbHealth || null;
       return;
@@ -471,6 +476,17 @@
       writeJson(KEYS.HOME_BUTTONS, homeBtns);
     }
 
+    let popups = readJson(KEYS.POPUPS, null);
+    if (!Array.isArray(popups)) {
+      popups = [{
+        id: 'pu-christmas-1',
+        title: 'Christmas Greeting',
+        image: { id: 'seed-pu-christmas', name: 'Christmas.jpeg', type: 'image/jpeg', source: 'url', url: 'Pop-Up/Christmas.jpeg' },
+        enabled: true
+      }];
+      writeJson(KEYS.POPUPS, popups);
+    }
+
     let logs = readJson(KEYS.LOGS, null);
     if (!Array.isArray(logs)) {
       logs = [];
@@ -482,6 +498,7 @@
     state.collegeEvents = ce;
     state.staffEvents = se;
     state.homeButtons = homeBtns;
+    state.popups = popups;
     state.logs = logs;
     state.dbHealth = { status: 'Local Browser Mode (Offline)', lastBackupAt: 'N/A', backupCount: 0 };
   }
@@ -1461,6 +1478,225 @@
   }
 
   /* =====================================================
+     POP UP MANAGER (IMAGE ONLY, ADD / EDIT / DELETE / ON-OFF)
+  ===================================================== */
+  const popupForm = document.getElementById('popupForm');
+  const popupFormHeading = document.getElementById('popupFormHeading');
+  const popupTitleInput = document.getElementById('popupTitleInput');
+  const popupImageInput = document.getElementById('popupImageInput');
+  const popupImagePreviewWrap = document.getElementById('popupImagePreviewWrap');
+  const popupEnabledInput = document.getElementById('popupEnabledInput');
+  const popupSaveBtn = document.getElementById('popupSaveBtn');
+  const popupCancelEditBtn = document.getElementById('popupCancelEditBtn');
+  const adminPopupsList = document.getElementById('adminPopupsList');
+
+  async function renderPopupImagePreview() {
+    if (!popupImagePreviewWrap) return;
+    const img = state.pendingPopupImage;
+    if (!img) { popupImagePreviewWrap.innerHTML = ''; return; }
+    const res = await resolveFileHref(img);
+    popupImagePreviewWrap.innerHTML = `
+      <div class="admin-cover-preview">
+        ${res.url ? `<img src="${escapeHtml(res.url)}" alt="Pop Up Image Preview"/>` : ''}
+        <div>
+          <div style="font-size:0.84rem;font-weight:700;color:var(--brand-navy);">Image: ${escapeHtml(img.name || 'Pop Up Image')}</div>
+          <div style="display:flex;gap:0.4rem;margin-top:0.35rem;">
+            <button type="button" class="admin-btn-xs pu-prev-view">Preview</button>
+            <button type="button" class="admin-btn-xs danger pu-prev-rem">Remove</button>
+          </div>
+        </div>
+      </div>`;
+    const vb = popupImagePreviewWrap.querySelector('.pu-prev-view');
+    const rb = popupImagePreviewWrap.querySelector('.pu-prev-rem');
+    if (vb) vb.addEventListener('click', () => openFilePreview(img, img.name || 'Pop Up Preview'));
+    if (rb) rb.addEventListener('click', () => {
+      state.pendingPopupImage = null;
+      if (popupImageInput) popupImageInput.value = '';
+      renderPopupImagePreview();
+    });
+  }
+
+  function resetPopupForm() {
+    state.editingPopupId = null;
+    state.pendingPopupImage = null;
+    if (popupFormHeading) popupFormHeading.textContent = 'Add / Edit Website Pop Up';
+    if (popupSaveBtn) popupSaveBtn.textContent = 'Save Pop Up →';
+    if (popupCancelEditBtn) popupCancelEditBtn.hidden = true;
+    if (popupTitleInput) popupTitleInput.value = '';
+    if (popupImageInput) popupImageInput.value = '';
+    if (popupEnabledInput) popupEnabledInput.checked = true;
+    renderPopupImagePreview();
+  }
+
+  if (popupImageInput) {
+    popupImageInput.addEventListener('change', async () => {
+      const file = popupImageInput.files && popupImageInput.files[0];
+      if (!file) return;
+      const isImg = /^image\//i.test(file.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      if (!isImg) {
+        alert('Only image files (JPG, PNG, WEBP, GIF) can be uploaded for Website Pop Up.');
+        popupImageInput.value = '';
+        return;
+      }
+      const meta = await uploadOrSaveFile(file, 'pop-up', 'Pop-Up');
+      state.pendingPopupImage = meta;
+      popupImageInput.value = '';
+      renderPopupImagePreview();
+    });
+  }
+
+  if (popupCancelEditBtn) popupCancelEditBtn.addEventListener('click', resetPopupForm);
+
+  if (popupForm) {
+    popupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.pendingPopupImage) {
+        alert('Please upload a Pop Up image first.');
+        return;
+      }
+      const title = (popupTitleInput && popupTitleInput.value.trim()) || state.pendingPopupImage.name || 'Website Pop Up';
+      const enabled = popupEnabledInput ? popupEnabledInput.checked : true;
+      const image = { ...state.pendingPopupImage };
+
+      if (useServerApi) {
+        if (state.editingPopupId) {
+          await apiRequest(`/api/admin/popups/${encodeURIComponent(state.editingPopupId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ title, image, enabled })
+          });
+        } else {
+          await apiRequest('/api/admin/popups', {
+            method: 'POST',
+            body: JSON.stringify({ title, image, enabled })
+          });
+        }
+        await initStore();
+      } else {
+        if (state.editingPopupId) {
+          const idx = state.popups.findIndex(p => String(p.id) === String(state.editingPopupId));
+          if (idx !== -1) {
+            state.popups[idx] = { ...state.popups[idx], title, image, enabled };
+            writeJson(KEYS.POPUPS, state.popups);
+            appendLogLocal('Edit', 'Pop Up', title, `Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`);
+          }
+        } else {
+          state.popups.unshift({ id: 'pu-' + Date.now(), title, image, enabled });
+          writeJson(KEYS.POPUPS, state.popups);
+          appendLogLocal('Save', 'Pop Up', title, `Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`);
+        }
+      }
+
+      resetPopupForm();
+      renderPopupsAdminList();
+    });
+  }
+
+  function renderPopupsAdminList() {
+    if (!adminPopupsList) return;
+    if (!state.popups.length) {
+      adminPopupsList.innerHTML = '<p style="color:var(--text-muted);padding:1rem 0;">No Pop Ups saved yet.</p>';
+      return;
+    }
+
+    const firstEnabledId = (state.popups.find(p => p.enabled) || {}).id;
+    adminPopupsList.innerHTML = state.popups.map(p => {
+      const imgSrc = p.image ? (p.image.source === 'idb' ? '' : (p.image.url || '')) : '';
+      const idbAttr = p.image && p.image.source === 'idb' ? `data-idb-thumb="${escapeHtml(p.image.id)}"` : '';
+      const isShowingLive = firstEnabledId && String(firstEnabledId) === String(p.id);
+      return `
+        <div class="admin-item-row" style="border-top:1.5px solid var(--border-light); border-radius:10px; margin-bottom:0.75rem;">
+          <div class="admin-item-main">
+            <img class="admin-item-thumb" src="${escapeHtml(imgSrc)}" ${idbAttr} alt="${escapeHtml(p.title || 'Pop Up')}"/>
+            <div>
+              <div style="font-weight:700;color:var(--navy);font-size:0.94rem;">${escapeHtml(p.title || (p.image && p.image.name) || 'Website Pop Up')}</div>
+              <div style="display:flex;gap:0.45rem;align-items:center;margin-top:0.25rem;flex-wrap:wrap;">
+                <span class="admin-btn-xs ${p.enabled ? 'is-visible-on' : 'is-off'}" style="cursor:default;">
+                  ${p.enabled ? '● Turned ON' : '○ Turned OFF'}
+                </span>
+                ${isShowingLive ? '<span class="admin-cat-badge">Live on Website</span>' : ''}
+              </div>
+            </div>
+          </div>
+          <div class="admin-item-actions">
+            <button type="button" class="admin-btn-xs pu-preview-btn" data-id="${escapeHtml(p.id)}">Preview</button>
+            <button type="button" class="admin-btn-xs ${p.enabled ? 'is-off' : 'is-visible-on'} pu-toggle-btn" data-id="${escapeHtml(p.id)}">
+              ${p.enabled ? 'Turn Off' : 'Turn On'}
+            </button>
+            <button type="button" class="admin-btn-xs pu-edit-btn" data-id="${escapeHtml(p.id)}">Edit</button>
+            <button type="button" class="admin-btn-xs danger pu-del-btn" data-id="${escapeHtml(p.id)}">Delete</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    adminPopupsList.querySelectorAll('img[data-idb-thumb]').forEach(async (el) => {
+      const res = await getFileUrlFromDb(el.getAttribute('data-idb-thumb'));
+      if (res && res.url) el.src = res.url;
+    });
+
+    adminPopupsList.querySelectorAll('.pu-preview-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = state.popups.find(p => String(p.id) === String(btn.getAttribute('data-id')));
+        if (item && item.image) openFilePreview(item.image, item.title || 'Pop Up Preview');
+      });
+    });
+
+    adminPopupsList.querySelectorAll('.pu-toggle-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const item = state.popups.find(p => String(p.id) === String(id));
+        if (!item) return;
+        const nextEnabled = !item.enabled;
+        if (useServerApi) {
+          await apiRequest(`/api/admin/popups/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ title: item.title, image: item.image, enabled: nextEnabled })
+          });
+          await initStore();
+        } else {
+          item.enabled = nextEnabled;
+          writeJson(KEYS.POPUPS, state.popups);
+          appendLogLocal('Edit', 'Pop Up', item.title || 'Pop Up', `Toggled ${nextEnabled ? 'ON' : 'OFF'}`);
+        }
+        renderPopupsAdminList();
+      });
+    });
+
+    adminPopupsList.querySelectorAll('.pu-edit-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = state.popups.find(p => String(p.id) === String(btn.getAttribute('data-id')));
+        if (!item) return;
+        state.editingPopupId = item.id;
+        state.pendingPopupImage = item.image ? { ...item.image } : null;
+        if (popupFormHeading) popupFormHeading.textContent = 'Edit Pop Up (Loaded in Save Section)';
+        if (popupSaveBtn) popupSaveBtn.textContent = 'Update Pop Up →';
+        if (popupCancelEditBtn) popupCancelEditBtn.hidden = false;
+        if (popupTitleInput) popupTitleInput.value = item.title || '';
+        if (popupEnabledInput) popupEnabledInput.checked = Boolean(item.enabled);
+        renderPopupImagePreview();
+        popupTitleInput && popupTitleInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    adminPopupsList.querySelectorAll('.pu-del-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const item = state.popups.find(p => String(p.id) === String(id));
+        if (!item) return;
+        if (useServerApi) {
+          await apiRequest(`/api/admin/popups/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          await initStore();
+        } else {
+          state.popups = state.popups.filter(p => String(p.id) !== String(id));
+          writeJson(KEYS.POPUPS, state.popups);
+          appendLogLocal('Delete', 'Pop Up', item.title || 'Pop Up', 'Deleted Pop Up');
+        }
+        if (String(state.editingPopupId) === String(id)) resetPopupForm();
+        renderPopupsAdminList();
+      });
+    });
+  }
+
+  /* =====================================================
      TAB NAVIGATION & AUTHENTICATION FLOW
   ===================================================== */
   const loginView = document.getElementById('adminLoginView');
@@ -1515,6 +1751,8 @@
     seManager.resetForm();
     seManager.renderList();
     renderHomeButtonsEditor();
+    resetPopupForm();
+    renderPopupsAdminList();
     if (isSuper) renderLogs();
     activateTab('notice');
   }

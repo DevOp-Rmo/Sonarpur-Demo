@@ -42,6 +42,11 @@
   const adminNotices = readAdminStorage('sm_admin_notices_v1');
   const adminEvents = readAdminStorage('sm_admin_events_v1');
   const adminAchievements = readAdminStorage('sm_admin_staff_events_v1');
+  const adminPopups = readAdminStorage('sm_admin_popups_v1');
+
+  const DEFAULT_POPUPS = [
+    { id: 'pu-christmas-1', title: 'Christmas Greeting', image: { url: 'Pop-Up/Christmas.jpeg' }, enabled: true }
+  ];
 
   const dataRefreshListeners = [];
 
@@ -52,6 +57,7 @@
         'sm_admin_events_v1',
         'sm_admin_staff_events_v1',
         'sm_admin_home_buttons_v1',
+        'sm_admin_popups_v1',
         'sm_admin_sessions_v1',
         'sm_admin_logs_v1'
       ].forEach((k) => localStorage.removeItem(k));
@@ -70,7 +76,8 @@
   const DATA = {
     notices: adminNotices ? applyNoticesNormalization(adminNotices) : (rawStaticData.notices || []),
     events: adminEvents ? adminEvents.map((e) => normalizeAdminEvent(e, 'assets/images/campus-culture.jpg')) : (rawStaticData.events || []),
-    achievements: adminAchievements ? adminAchievements.map((a) => normalizeAdminEvent(a, 'assets/images/classroom-seminar.jpg')) : (rawStaticData.achievements || [])
+    achievements: adminAchievements ? adminAchievements.map((a) => normalizeAdminEvent(a, 'assets/images/classroom-seminar.jpg')) : (rawStaticData.achievements || []),
+    popups: adminPopups ? adminPopups : DEFAULT_POPUPS
   };
 
   /* ---------- IndexedDB Media Hydration for Front-End ---------- */
@@ -162,18 +169,28 @@
 
   /* ---------- Authoritative Backend SQLite API Sync ---------- */
   async function syncFromBackendDb() {
-    if (!window.location.protocol.startsWith('http')) return;
+    if (!window.location.protocol.startsWith('http')) {
+      initSitePopup();
+      return;
+    }
     try {
       const res = await fetch('/api/public/data', { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        initSitePopup();
+        return;
+      }
       const payload = await res.json();
-      if (!payload || !payload.ok) return;
+      if (!payload || !payload.ok) {
+        initSitePopup();
+        return;
+      }
 
       clearStaleBrowserTestStorage();
       if (Array.isArray(payload.notices)) DATA.notices = applyNoticesNormalization(payload.notices);
       if (Array.isArray(payload.events)) DATA.events = payload.events.map((e) => normalizeAdminEvent(e, 'assets/images/campus-culture.jpg'));
       if (Array.isArray(payload.achievements)) DATA.achievements = payload.achievements.map((a) => normalizeAdminEvent(a, 'assets/images/classroom-seminar.jpg'));
       if (Array.isArray(payload.homeButtons)) renderHeroQuickButtons(payload.homeButtons);
+      if (Array.isArray(payload.popups)) DATA.popups = payload.popups;
 
       dataRefreshListeners.forEach((fn) => {
         try { fn(); } catch { /* ignore */ }
@@ -181,6 +198,70 @@
     } catch {
       /* static hosting fallback */
     }
+    initSitePopup();
+  }
+
+  /* ---------- Homepage Hero Background Slideshow (SPM.jpeg, 1-1.webp, spm.webp) ---------- */
+  (function initHeroSlideshow() {
+    const slides = Array.from(document.querySelectorAll('#heroSlideshow .hero-slide'));
+    if (slides.length < 2) return;
+    let idx = 0;
+    setInterval(() => {
+      slides[idx].classList.remove('active');
+      idx = (idx + 1) % slides.length;
+      slides[idx].classList.add('active');
+    }, 5000);
+  })();
+
+  /* ---------- Website Entrance Pop-Up (2s Close Delay, Once Per Open Session) ---------- */
+  function initSitePopup() {
+    if (sessionStorage.getItem('sm_site_popup_closed') === '1') return;
+    if (document.getElementById('sitePopupModal')) return;
+
+    const activePopup = (DATA.popups || []).find((p) => p && p.enabled !== false && mediaEntryToSrc(p.image));
+    if (!activePopup) return;
+
+    const imgSrc = mediaEntryToSrc(activePopup.image);
+    const backdrop = document.createElement('div');
+    backdrop.id = 'sitePopupModal';
+    backdrop.className = 'site-popup-backdrop open';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', activePopup.title || 'Announcement Pop Up');
+    backdrop.innerHTML = `
+      <div class="site-popup-dialog">
+        <button type="button" class="site-popup-close" id="sitePopupCloseBtn" aria-label="Close Pop Up">✕</button>
+        <img ${mediaSrcHtmlAttr(imgSrc)} alt="${escapeHtml(activePopup.title || 'Sonarpur Mahavidyalaya Announcement')}">
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+    hydrateIdbMedia(backdrop);
+
+    const closeBtn = document.getElementById('sitePopupCloseBtn');
+    let readyToClose = false;
+
+    function dismissPopup() {
+      if (!readyToClose) return;
+      sessionStorage.setItem('sm_site_popup_closed', '1');
+      backdrop.classList.remove('open');
+      setTimeout(() => {
+        if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      }, 150);
+    }
+
+    // Close button becomes visible and active strictly after 2 seconds
+    setTimeout(() => {
+      readyToClose = true;
+      if (closeBtn) closeBtn.classList.add('ready');
+    }, 2000);
+
+    if (closeBtn) closeBtn.addEventListener('click', dismissPopup);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) dismissPopup();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') dismissPopup();
+    });
   }
 
   const COLLEGE = window.SM_COLLEGE || { departments: [], teachers: [], governingBody: [], nonTeachingStaff: [], audits: [], fees: [], iqacCommittee: [], routines: [], aishePdfs: [], aqarPdfs: [], iqacMinutes: [] };

@@ -63,6 +63,7 @@
         <button type="button" class="admin-nav-btn" data-admin-tab="college-event">📅 College Event</button>
         <button type="button" class="admin-nav-btn" data-admin-tab="staff-event">🌟 Staff Event</button>
         <button type="button" class="admin-nav-btn" data-admin-tab="home-buttons">🔘 Home Buttons</button>
+        <button type="button" class="admin-nav-btn" data-admin-tab="popup">🖼️ Pop Up</button>
         <button type="button" class="admin-nav-btn admin-nav-btn--super" id="navRecordLog" data-admin-tab="record-log" hidden>📜 Record Log</button>
       </aside>
 
@@ -260,6 +261,46 @@
           </div>
         </section>
 
+        <!-- MENU 5: POP UP -->
+        <section id="panel-popup" class="admin-panel">
+          <div class="admin-card">
+            <h2 class="admin-card-title" id="popupFormHeading">Add / Edit Website Pop Up</h2>
+            <p style="font-size:0.86rem; color:var(--ink-muted); margin-bottom:1rem;">
+              Upload an image only (JPG, PNG, WEBP, GIF). The close button automatically appears 2 seconds after the pop-up opens on the website.
+            </p>
+            <form id="popupForm" class="admin-form-grid">
+              <div class="admin-form-grid admin-form-grid--2">
+                <div class="field">
+                  <label for="popupTitleInput">Pop Up Title / Label (Optional)</label>
+                  <input type="text" id="popupTitleInput" placeholder="e.g. Christmas Greeting">
+                </div>
+                <div class="field">
+                  <label for="popupImageInput">Upload Pop Up Image (Image Only) *</label>
+                  <input type="file" id="popupImageInput" accept="image/*">
+                  <div id="popupImagePreviewWrap"></div>
+                </div>
+              </div>
+
+              <div class="admin-check-group">
+                <label class="admin-check-pill">
+                  <input type="checkbox" id="popupEnabledInput" checked>
+                  <span>Active (Show Pop Up on Website)</span>
+                </label>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                <button type="submit" class="btn-navy" id="popupSaveBtn">Save Pop Up →</button>
+                <button type="button" class="filter-pill" id="popupCancelEditBtn" hidden>Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card">
+            <h2 class="admin-card-title">Saved Website Pop Ups</h2>
+            <div id="adminPopupsList"></div>
+          </div>
+        </section>
+
         <!-- SUPER USER ONLY: RECORD LOG -->
         <section id="panel-record-log" class="admin-panel">
           <div class="admin-card" style="padding:1.1rem 1.4rem; margin-bottom:1.15rem; background:linear-gradient(135deg,#f8faff,#eef4fb); border-color:rgba(33,43,140,0.22);">
@@ -288,6 +329,7 @@
                   <option value="College Event">College Event</option>
                   <option value="Staff Event">Staff Event</option>
                   <option value="Home Buttons">Home Buttons</option>
+                  <option value="Pop Up">Pop Up</option>
                   <option value="Session">Session</option>
                   <option value="Database">Database</option>
                 </select>

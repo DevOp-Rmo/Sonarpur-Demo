@@ -222,6 +222,15 @@ function createSchema(db) {
       details TEXT DEFAULT '',
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS popups (
+      id TEXT PRIMARY KEY,
+      title TEXT DEFAULT '',
+      image_json TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
   `);
 }
 
@@ -476,6 +485,24 @@ function seedInitialDataIfEmpty(db) {
   }
 }
 
+function seedPopupsIfEmpty(db) {
+  const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM popups').get().cnt;
+  if (cnt > 0) return;
+  const christmasPath = path.join(ROOT_DIR, 'Pop-Up', 'Christmas.jpeg');
+  if (!fs.existsSync(christmasPath)) return;
+  const imgMeta = {
+    id: 'seed-pu-christmas',
+    name: 'Christmas.jpeg',
+    type: 'image/jpeg',
+    source: 'url',
+    url: 'Pop-Up/Christmas.jpeg'
+  };
+  db.prepare(`
+    INSERT INTO popups (id, title, image_json, enabled, sort_order, created_at)
+    VALUES (?, ?, ?, 1, 0, ?)
+  `).run('pu-christmas-1', 'Christmas Greeting', JSON.stringify(imgMeta), Date.now());
+}
+
 function initDatabase() {
   fs.mkdirSync(DB_DIR, { recursive: true });
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -509,6 +536,7 @@ function initDatabase() {
   }
 
   seedInitialDataIfEmpty(activeDb);
+  seedPopupsIfEmpty(activeDb);
 
   // Run initial backup if no backups yet or newest backup is >= 55 minutes old
   const existingBackups = listBackupsDesc();
@@ -613,7 +641,14 @@ function readPublicPayload(db) {
     newTab: Boolean(r.new_tab)
   }));
 
-  return { sessions, notices, events, achievements, homeButtons };
+  const popups = db.prepare('SELECT * FROM popups ORDER BY sort_order ASC, created_at DESC').all().map(r => ({
+    id: r.id,
+    title: r.title || '',
+    image: JSON.parse(r.image_json || 'null'),
+    enabled: Boolean(r.enabled)
+  }));
+
+  return { sessions, notices, events, achievements, homeButtons, popups };
 }
 
 function sanitizeSegment(str, fallback = 'item') {
@@ -625,7 +660,8 @@ function saveUploadedFileToDisk({ section, titleSlug, filename, base64 }) {
   const allowedFolders = {
     notice: 'Notice',
     'college-event': 'Event',
-    'staff-event': 'Staff Achievements'
+    'staff-event': 'Staff Achievements',
+    'pop-up': 'Pop-Up'
   };
   const topFolder = allowedFolders[section] || 'Notice';
   const safeSub = sanitizeSegment(titleSlug || 'uploads', 'uploads');
@@ -633,7 +669,13 @@ function saveUploadedFileToDisk({ section, titleSlug, filename, base64 }) {
   const baseName = sanitizeSegment(parsed.name, 'file');
   const ext = (parsed.ext || '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 10) || '.bin';
 
-  const targetDir = path.join(ROOT_DIR, topFolder, safeSub);
+  if (section === 'pop-up' && !/^\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(ext)) {
+    throw new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed for Pop Up uploads.');
+  }
+
+  const targetDir = section === 'pop-up'
+    ? path.join(ROOT_DIR, topFolder)
+    : path.join(ROOT_DIR, topFolder, safeSub);
   fs.mkdirSync(targetDir, { recursive: true });
 
   let finalFile = `${baseName}${ext}`;
@@ -649,7 +691,9 @@ function saveUploadedFileToDisk({ section, titleSlug, filename, base64 }) {
   const buf = Buffer.from(rawData, 'base64');
   fs.writeFileSync(destPath, buf);
 
-  const relUrl = `${topFolder}/${safeSub}/${finalFile}`;
+  const relUrl = section === 'pop-up'
+    ? `${topFolder}/${finalFile}`
+    : `${topFolder}/${safeSub}/${finalFile}`;
   return {
     id: 'disk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     name: finalFile,
@@ -754,7 +798,8 @@ const server = http.createServer(async (req, res) => {
           notices: data.notices,
           collegeEvents: data.events,
           staffEvents: data.achievements,
-          homeButtons: data.homeButtons
+          homeButtons: data.homeButtons,
+          popups: data.popups
         };
         if (sess.role === 'super_user') {
           resp.logs = db.prepare('SELECT * FROM record_logs ORDER BY created_at DESC LIMIT 500').all();
@@ -879,6 +924,74 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    // 8b. Website Pop-Up CRUD (Image-only + Turn On/Off)
+    if (req.method === 'POST' && pathname === '/api/admin/popups') {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const id = 'pu-' + Date.now();
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        const minOrder = db.prepare('SELECT COALESCE(MIN(sort_order), 1) AS m FROM popups').get().m;
+        db.prepare(`
+          INSERT INTO popups (id, title, image_json, enabled, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(id, title, JSON.stringify(b.image), enabled, minOrder - 1, Date.now());
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Save', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'PUT' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        db.prepare('UPDATE popups SET title=?, image_json=?, enabled=? WHERE id=?')
+          .run(title, JSON.stringify(b.image), enabled, id);
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Edit', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'DELETE' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      withDb((db) => {
+        const row = db.prepare('SELECT title FROM popups WHERE id = ?').get(id);
+        db.prepare('DELETE FROM popups WHERE id = ?').run(id);
+        if (row) {
+          insertLogEntry(db, {
+            user: sess.username, role: sess.role,
+            section: 'Pop Up', action: 'Delete', title: row.title || 'Website Pop Up',
+            details: 'Deleted Pop Up'
+          });
+        }
+      });
+      return sendJson(res, 200, { ok: true });
+    }
+
     // 7. Events CRUD (College Event & Staff Event)
     if (req.method === 'POST' && pathname === '/api/admin/events') {
       const sess = requireAuth(req, res);
@@ -955,6 +1068,74 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    // 8b. Website Pop-Up CRUD (Image-only + Turn On/Off)
+    if (req.method === 'POST' && pathname === '/api/admin/popups') {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const id = 'pu-' + Date.now();
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        const minOrder = db.prepare('SELECT COALESCE(MIN(sort_order), 1) AS m FROM popups').get().m;
+        db.prepare(`
+          INSERT INTO popups (id, title, image_json, enabled, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(id, title, JSON.stringify(b.image), enabled, minOrder - 1, Date.now());
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Save', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'PUT' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        db.prepare('UPDATE popups SET title=?, image_json=?, enabled=? WHERE id=?')
+          .run(title, JSON.stringify(b.image), enabled, id);
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Edit', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'DELETE' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      withDb((db) => {
+        const row = db.prepare('SELECT title FROM popups WHERE id = ?').get(id);
+        db.prepare('DELETE FROM popups WHERE id = ?').run(id);
+        if (row) {
+          insertLogEntry(db, {
+            user: sess.username, role: sess.role,
+            section: 'Pop Up', action: 'Delete', title: row.title || 'Website Pop Up',
+            details: 'Deleted Pop Up'
+          });
+        }
+      });
+      return sendJson(res, 200, { ok: true });
+    }
+
     // 8. Home Buttons Save
     if (req.method === 'PUT' && pathname === '/api/admin/home-buttons') {
       const sess = requireAuth(req, res);
@@ -989,6 +1170,74 @@ const server = http.createServer(async (req, res) => {
         } catch (err) {
           try { db.exec('ROLLBACK;'); } catch { /* ignore */ }
           throw err;
+        }
+      });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 8b. Website Pop-Up CRUD (Image-only + Turn On/Off)
+    if (req.method === 'POST' && pathname === '/api/admin/popups') {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const id = 'pu-' + Date.now();
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        const minOrder = db.prepare('SELECT COALESCE(MIN(sort_order), 1) AS m FROM popups').get().m;
+        db.prepare(`
+          INSERT INTO popups (id, title, image_json, enabled, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(id, title, JSON.stringify(b.image), enabled, minOrder - 1, Date.now());
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Save', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'PUT' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      const b = await readJsonBody(req);
+      if (!b.image || (!b.image.url && !b.image.id)) {
+        return sendJson(res, 400, { ok: false, error: 'Pop Up image is required.' });
+      }
+      const title = String(b.title || (b.image && b.image.name) || 'Website Pop Up').trim();
+      const enabled = b.enabled === false ? 0 : 1;
+
+      withDb((db) => {
+        db.prepare('UPDATE popups SET title=?, image_json=?, enabled=? WHERE id=?')
+          .run(title, JSON.stringify(b.image), enabled, id);
+        insertLogEntry(db, {
+          user: sess.username, role: sess.role,
+          section: 'Pop Up', action: 'Edit', title,
+          details: `Image: ${b.image.name || b.image.url} | Status: ${enabled ? 'Enabled (ON)' : 'Disabled (OFF)'}`
+        });
+      });
+      return sendJson(res, 200, { ok: true, id });
+    }
+
+    if (req.method === 'DELETE' && pathname.startsWith('/api/admin/popups/')) {
+      const sess = requireAuth(req, res);
+      if (!sess) return;
+      const id = pathname.slice('/api/admin/popups/'.length);
+      withDb((db) => {
+        const row = db.prepare('SELECT title FROM popups WHERE id = ?').get(id);
+        db.prepare('DELETE FROM popups WHERE id = ?').run(id);
+        if (row) {
+          insertLogEntry(db, {
+            user: sess.username, role: sess.role,
+            section: 'Pop Up', action: 'Delete', title: row.title || 'Website Pop Up',
+            details: 'Deleted Pop Up'
+          });
         }
       });
       return sendJson(res, 200, { ok: true });
