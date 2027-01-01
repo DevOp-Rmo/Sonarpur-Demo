@@ -479,9 +479,9 @@
     let popups = readJson(KEYS.POPUPS, null);
     if (!Array.isArray(popups)) {
       popups = [{
-        id: 'pu-christmas-1',
-        title: 'Christmas Greeting',
-        image: { id: 'seed-pu-christmas', name: 'Christmas.jpeg', type: 'image/jpeg', source: 'url', url: 'Pop-Up/Christmas.jpeg' },
+        id: 'pu-newyear-1',
+        title: 'Happy New Year 2027',
+        image: { id: 'seed-pu-newyear', name: 'NewYear.jpeg', type: 'image/jpeg', source: 'url', url: 'Pop-Up/NewYear.jpeg' },
         enabled: true
       }];
       writeJson(KEYS.POPUPS, popups);

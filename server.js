@@ -488,19 +488,26 @@ function seedInitialDataIfEmpty(db) {
 function seedPopupsIfEmpty(db) {
   const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM popups').get().cnt;
   if (cnt > 0) return;
-  const christmasPath = path.join(ROOT_DIR, 'Pop-Up', 'Christmas.jpeg');
-  if (!fs.existsSync(christmasPath)) return;
+  const newYearPath = path.join(ROOT_DIR, 'Pop-Up', 'NewYear.jpeg');
+  const fallbackFile = fs.existsSync(newYearPath) ? 'NewYear.jpeg' : 'Christmas.jpeg';
+  const filePath = path.join(ROOT_DIR, 'Pop-Up', fallbackFile);
+  if (!fs.existsSync(filePath)) return;
   const imgMeta = {
-    id: 'seed-pu-christmas',
-    name: 'Christmas.jpeg',
+    id: fallbackFile === 'NewYear.jpeg' ? 'seed-pu-newyear' : 'seed-pu-christmas',
+    name: fallbackFile,
     type: 'image/jpeg',
     source: 'url',
-    url: 'Pop-Up/Christmas.jpeg'
+    url: `Pop-Up/${fallbackFile}`
   };
   db.prepare(`
     INSERT INTO popups (id, title, image_json, enabled, sort_order, created_at)
     VALUES (?, ?, ?, 1, 0, ?)
-  `).run('pu-christmas-1', 'Christmas Greeting', JSON.stringify(imgMeta), Date.now());
+  `).run(
+    fallbackFile === 'NewYear.jpeg' ? 'pu-newyear-1' : 'pu-christmas-1',
+    fallbackFile === 'NewYear.jpeg' ? 'Happy New Year 2027' : 'Christmas Greeting',
+    JSON.stringify(imgMeta),
+    Date.now()
+  );
 }
 
 function initDatabase() {

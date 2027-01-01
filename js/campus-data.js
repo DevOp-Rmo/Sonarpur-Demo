@@ -905,6 +905,30 @@ window.SM_DATA = {
   ],
   "notices": [
     {
+      "id": "7730",
+      "day": "29",
+      "month": "Dec",
+      "year": "2026",
+      "dateRaw": "29-Dec-26",
+      "category": "Examination",
+      "title": "Reschedulement of Semester VII Practical Exam 2026 for few students.",
+      "folder": "Notice/7730-reschedulement-of-semester-vii-practical-exam-2026",
+      "file": "Notice/7730-reschedulement-of-semester-vii-practical-exam-2026/DOC-20261229-WA0000.pdf",
+      "remoteFile": "https://sonarpurmahavidyalaya.ac.in/wp-content/uploads/2026/12/DOC-20261229-WA0000.pdf"
+    },
+    {
+      "id": "7724",
+      "day": "24",
+      "month": "Dec",
+      "year": "2026",
+      "dateRaw": "24-Dec-26",
+      "category": "General",
+      "title": "HOLIDAY ON CHRISTMAS 2026",
+      "folder": "Notice/7724-holiday-on-christmas-2026",
+      "file": "Notice/7724-holiday-on-christmas-2026/514_0004.pdf",
+      "remoteFile": "https://sonarpurmahavidyalaya.ac.in/wp-content/uploads/2026/12/514_0004.pdf"
+    },
+    {
       "id": "7722",
       "day": "22",
       "month": "Dec",

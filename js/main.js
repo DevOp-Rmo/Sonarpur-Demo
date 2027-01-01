@@ -45,7 +45,7 @@
   const adminPopups = readAdminStorage('sm_admin_popups_v1');
 
   const DEFAULT_POPUPS = [
-    { id: 'pu-christmas-1', title: 'Christmas Greeting', image: { url: 'Pop-Up/Christmas.jpeg' }, enabled: true }
+    { id: 'pu-newyear-1', title: 'Happy New Year 2027', image: { url: 'Pop-Up/NewYear.jpeg' }, enabled: true }
   ];
 
   const dataRefreshListeners = [];
