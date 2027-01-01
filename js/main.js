@@ -845,21 +845,15 @@
       const q = query.trim().toLowerCase();
 
       if (isHomeMarquee) {
-        const weekly = DATA.notices.filter((n) => isNoticeNew(n) && noticeMatchesCategory(n, activeCat));
-        const items = weekly.length ? weekly : DATA.notices.filter((n) => noticeMatchesCategory(n, activeCat)).slice(0, 6);
-        const noteText = weekly.length
-          ? `Last 7 Days (${weekly.length} Active) • Auto-Scrolling`
-          : `No ${activeCat} notices in last 7 days • Latest shown`;
+        const catNotices = DATA.notices.filter((n) => noticeMatchesCategory(n, activeCat));
+        const weeklyCount = catNotices.filter((n) => isNoticeNew(n)).length;
+        const items = catNotices.slice(0, Math.max(12, weeklyCount));
 
         const singleTrackHtml = items.map(renderNoticeItemHtml).join('');
         const useLoop = items.length >= 2;
-        const durationSec = Math.max(14, items.length * 3.4);
+        const durationSec = Math.max(24, items.length * 3.0);
 
         targetList.innerHTML = `
-          <div class="notice-marquee-note">
-            <span>${escapeHtml(noteText)}</span>
-            <span style="opacity:0.75;">Hover to pause</span>
-          </div>
           <div class="notice-marquee-viewport">
             <div class="notice-marquee-track" style="--marquee-duration:${durationSec}s; ${useLoop ? '' : 'animation:none;'}">
               ${singleTrackHtml}${useLoop ? singleTrackHtml : ''}
