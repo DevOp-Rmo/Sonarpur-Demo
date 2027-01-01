@@ -1303,7 +1303,9 @@ const server = http.createServer(async (req, res) => {
       }
       const ext = path.extname(safePath).toLowerCase();
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
-      const cacheHeader = (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600';
+      const cacheHeader = (ext === '.html' || ext === '.js' || ext === '.css')
+        ? 'no-cache, no-store, must-revalidate'
+        : 'public, max-age=3600';
       res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': cacheHeader });
       fs.createReadStream(safePath).pipe(res);
     });
