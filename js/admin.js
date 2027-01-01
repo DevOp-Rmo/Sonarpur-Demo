@@ -821,12 +821,33 @@
     renderPendingFilesList(noticePendingFilesEl, state.pendingNoticeFiles, removePendingNoticeFile);
   }
 
+  function stageLocalFileForUpload(file) {
+    return {
+      id: 'pending-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      name: file.name || 'attachment',
+      type: file.type || 'application/octet-stream',
+      size: file.size || 0,
+      source: 'pending',
+      url: URL.createObjectURL(file),
+      rawFile: file
+    };
+  }
+
+  async function finalizeFileEntry(entry, sectionKey, titleText) {
+    if (!entry) return null;
+    if (entry.source === 'pending' && entry.rawFile) {
+      return await uploadOrSaveFile(entry.rawFile, sectionKey, titleText);
+    }
+    const clean = { ...entry };
+    delete clean.rawFile;
+    return clean;
+  }
+
   if (noticeFilesInput) {
-    noticeFilesInput.addEventListener('change', async () => {
+    noticeFilesInput.addEventListener('change', () => {
       const files = Array.from(noticeFilesInput.files || []);
       for (const file of files) {
-        const meta = await uploadOrSaveFile(file, 'notice', (noticeTitleInput && noticeTitleInput.value) || 'notice-upload');
-        state.pendingNoticeFiles.push(meta);
+        state.pendingNoticeFiles.push(stageLocalFileForUpload(file));
       }
       noticeFilesInput.value = '';
       renderPendingFilesList(noticePendingFilesEl, state.pendingNoticeFiles, removePendingNoticeFile);
@@ -847,7 +868,11 @@
       if (!title) { alert('Please enter a notice title.'); return; }
       if (!categories.length) { alert('Please select at least one category (General, Examination, Admission, or Tender).'); return; }
 
-      const files = state.pendingNoticeFiles.map(f => ({ ...f }));
+      const files = [];
+      for (const f of state.pendingNoticeFiles) {
+        const finalized = await finalizeFileEntry(f, 'notice', title);
+        if (finalized) files.push(finalized);
+      }
       if (useServerApi) {
         if (state.editingNoticeId) {
           await apiRequest(`/api/admin/notices/${encodeURIComponent(state.editingNoticeId)}`, {
@@ -1075,22 +1100,20 @@
     }
 
     if (coverInput) {
-      coverInput.addEventListener('change', async () => {
+      coverInput.addEventListener('change', () => {
         const file = coverInput.files && coverInput.files[0];
         if (!file) return;
-        const meta = await uploadOrSaveFile(file, cfg.uploadSection, (titleInput && titleInput.value) || cfg.uploadSection);
-        state[cfg.pendingCoverKey] = meta;
+        state[cfg.pendingCoverKey] = stageLocalFileForUpload(file);
         coverInput.value = '';
         renderCoverPreview();
       });
     }
 
     if (filesInput) {
-      filesInput.addEventListener('change', async () => {
+      filesInput.addEventListener('change', () => {
         const files = Array.from(filesInput.files || []);
         for (const f of files) {
-          const meta = await uploadOrSaveFile(f, cfg.uploadSection, (titleInput && titleInput.value) || cfg.uploadSection);
-          state[cfg.pendingFilesKey].push(meta);
+          state[cfg.pendingFilesKey].push(stageLocalFileForUpload(f));
         }
         filesInput.value = '';
         renderEventPendingFiles();
@@ -1107,8 +1130,14 @@
         const session = sessionSelect.value || state.sessions[0] || DEFAULT_SESSIONS[0];
         if (!title) { alert(`Please enter a ${cfg.logSection} title.`); return; }
 
-        const cover = state[cfg.pendingCoverKey] ? { ...state[cfg.pendingCoverKey] } : null;
-        const files = state[cfg.pendingFilesKey].map(f => ({ ...f }));
+        const cover = state[cfg.pendingCoverKey]
+          ? await finalizeFileEntry(state[cfg.pendingCoverKey], cfg.uploadSection, title)
+          : null;
+        const files = [];
+        for (const f of state[cfg.pendingFilesKey]) {
+          const finalized = await finalizeFileEntry(f, cfg.uploadSection, title);
+          if (finalized) files.push(finalized);
+        }
         const editId = state[cfg.editingIdKey];
 
         if (useServerApi) {
@@ -1529,7 +1558,7 @@
   }
 
   if (popupImageInput) {
-    popupImageInput.addEventListener('change', async () => {
+    popupImageInput.addEventListener('change', () => {
       const file = popupImageInput.files && popupImageInput.files[0];
       if (!file) return;
       const isImg = /^image\//i.test(file.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
@@ -1538,8 +1567,7 @@
         popupImageInput.value = '';
         return;
       }
-      const meta = await uploadOrSaveFile(file, 'pop-up', 'Pop-Up');
-      state.pendingPopupImage = meta;
+      state.pendingPopupImage = stageLocalFileForUpload(file);
       popupImageInput.value = '';
       renderPopupImagePreview();
     });
@@ -1556,7 +1584,7 @@
       }
       const title = (popupTitleInput && popupTitleInput.value.trim()) || state.pendingPopupImage.name || 'Website Pop Up';
       const enabled = popupEnabledInput ? popupEnabledInput.checked : true;
-      const image = { ...state.pendingPopupImage };
+      const image = await finalizeFileEntry(state.pendingPopupImage, 'pop-up', 'Pop-Up');
 
       if (useServerApi) {
         if (state.editingPopupId) {
